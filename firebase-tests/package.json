@@ -1,0 +1,14 @@
+{
+  "name": "campus-lost-found-rules-tests",
+  "private": true,
+  "type": "module",
+  "description": "Security-rule and email-verification tests. Runs ONLY against local Firebase emulators (demo- project, never production).",
+  "scripts": {
+    "test": "firebase emulators:exec --config ../firebase.json --project demo-campus-lost-found --only auth,firestore,storage \"node --test --test-concurrency=1 tests/*.test.js\"",
+    "emulators": "firebase emulators:start --config ../firebase.json --project demo-campus-lost-found --only auth,firestore,storage"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "latest",
+    "firebase-tools": "latest"
+  }
+}

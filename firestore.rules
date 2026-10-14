@@ -12,7 +12,17 @@ service cloud.firestore {
     function isAdmin() {
       return signedIn()
         && request.auth.token.email is string
-        && request.auth.token.email.lower() in ['lostandfound@smsu.edu'];
+        && request.auth.token.email.lower() in ['lostandfound@smsu.edu']
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAllowedEmail() {
+      return signedIn()
+        && request.auth.token.email is string
+        && (
+          request.auth.token.email.lower().matches('.*@smsu[.]edu$')
+          || request.auth.token.email.lower().matches('.*@gmail[.]com$')
+        );
     }
 
     function conversationData(conversationId) {
@@ -30,10 +40,25 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/items/$(itemId)).data;
     }
 
+    match /admins/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
     match /items/{itemId} {
-      allow read: if signedIn();
+      allow get: if signedIn() && (
+        resource.data.get('hidden', false) == false
+        || isOwner(resource.data.userId)
+        || isAdmin()
+      );
+      allow list: if signedIn() && (
+        resource.data.hidden == false
+        || isOwner(resource.data.userId)
+        || isAdmin()
+      );
 
       allow create: if signedIn()
+        && isAllowedEmail()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.userEmail == request.auth.token.email
         && request.resource.data.type in ['LOST', 'FOUND']
@@ -43,14 +68,18 @@ service cloud.firestore {
         && request.resource.data.description is string
         && request.resource.data.category is string
         && request.resource.data.location is string
-        && request.resource.data.createdAt is timestamp;
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.hidden == false;
 
       allow update: if (
         (
           isOwner(resource.data.userId)
           && request.resource.data.userId == resource.data.userId
           && request.resource.data.type == resource.data.type
-          && request.resource.data.status in ['LOST', 'FOUND', 'RECOVERED']
+          && request.resource.data.status in [resource.data.type, 'RECOVERED']
+          && request.resource.data.get('hidden', false) == resource.data.get('hidden', false)
+          && !request.resource.data.diff(resource.data).affectedKeys()
+               .hasAny(['hidden', 'userId', 'userEmail', 'type', 'createdAt'])
         )
         || (
           isAdmin()
@@ -72,7 +101,18 @@ service cloud.firestore {
         && request.resource.data.participants.size() == 2
         && request.auth.uid in request.resource.data.participants
         && request.resource.data.createdAt is timestamp
-        && request.resource.data.updatedAt is timestamp;
+        && request.resource.data.updatedAt is timestamp
+        && exists(/databases/$(database)/documents/items/$(request.resource.data.itemId))
+        && request.auth.uid != itemDoc(request.resource.data.itemId).userId
+        && request.resource.data.participants
+             == [request.auth.uid, itemDoc(request.resource.data.itemId).userId]
+        && request.resource.data.keys().hasOnly(['itemId', 'itemTitle', 'participants',
+             'participantEmails', 'createdAt', 'updatedAt'])
+        && request.resource.data.participantEmails is map
+        && request.resource.data.participantEmails.keys().hasOnly(request.resource.data.participants)
+        && request.resource.data.participantEmails[request.auth.uid] == request.auth.token.email
+        && request.resource.data.participantEmails[itemDoc(request.resource.data.itemId).userId]
+             == itemDoc(request.resource.data.itemId).userEmail;
 
       allow update: if signedIn()
         && request.auth.uid in resource.data.participants

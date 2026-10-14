@@ -185,6 +185,7 @@ const getMatchLabel = (score: number) => {
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
+  const isModerator = isAdminEmail(user?.email) && !!user?.emailVerified;
   const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -340,12 +341,29 @@ export default function App() {
     } catch (error: any) { console.log("Error loading conversations:", error.message); }
   };
 
+  const mapItemDocs = (snapshot: Awaited<ReturnType<typeof getDocs>>): Item[] => {
+    const loaded: Item[] = [];
+    snapshot.forEach((d) => { loaded.push({ id: d.id, ...(d.data() as Omit<Item, "id">) }); });
+    return loaded;
+  };
+
+  const fetchItems = async (): Promise<Item[]> => {
+    if (!user) return [];
+    if (isModerator) {
+      return mapItemDocs(await getDocs(collection(db, "items")));
+    }
+    const visibleSnap = await getDocs(query(collection(db, "items"), where("hidden", "==", false)));
+    const mineSnap = await getDocs(query(collection(db, "items"), where("userId", "==", user.uid)));
+    const byId = new Map<string, Item>();
+    for (const item of [...mapItemDocs(visibleSnap), ...mapItemDocs(mineSnap)]) {
+      byId.set(item.id, item);
+    }
+    return Array.from(byId.values());
+  };
+
   const loadItems = async () => {
     try {
-      const querySnapshot = await getDocs(collection(db, "items"));
-      const loadedItems: Item[] = [];
-      querySnapshot.forEach((d) => { loadedItems.push({ id: d.id, ...(d.data() as Omit<Item, "id">) }); });
-      setItems(loadedItems);
+      setItems(await fetchItems());
     } catch (error: any) { console.log("Error loading items:", error.message); }
   };
 
@@ -492,8 +510,8 @@ export default function App() {
     setLoading(true);
     try {
       const imageUrl = lostImage ? await uploadImage(lostImage, user.uid) : "";
-      const docRef = await addDoc(collection(db, "items"), { type: "LOST", title: lostTitle, description: lostDescription, category: lostCategory, location: lostLocation, dateLost: dateLost, status: "LOST", userId: user.uid, userEmail: user.email, imageUrl, createdAt: serverTimestamp() });
-      await notifyMatchesForNewItem({ id: docRef.id, type: "LOST", title: lostTitle, description: lostDescription, category: lostCategory, location: lostLocation, dateLost, status: "LOST", userId: user.uid, userEmail: user.email || "", imageUrl });
+      const docRef = await addDoc(collection(db, "items"), { type: "LOST", title: lostTitle, description: lostDescription, category: lostCategory, location: lostLocation, dateLost: dateLost, status: "LOST", userId: user.uid, userEmail: user.email, imageUrl, hidden: false, createdAt: serverTimestamp() });
+      await notifyMatchesForNewItem({ id: docRef.id, type: "LOST", title: lostTitle, description: lostDescription, category: lostCategory, location: lostLocation, dateLost, status: "LOST", userId: user.uid, userEmail: user.email || "", imageUrl, hidden: false });
       Alert.alert("Success", "Lost item reported successfully!");
       setLostTitle(""); setLostDescription(""); setLostCategory(""); setLostLocation(""); setDateLost(""); setLostImage(null);
       await loadItems(); setScreen("home");
@@ -507,8 +525,8 @@ export default function App() {
     setLoading(true);
     try {
       const imageUrl = foundImage ? await uploadImage(foundImage, user.uid) : "";
-      const docRef = await addDoc(collection(db, "items"), { type: "FOUND", title: foundTitle, description: foundDescription, category: foundCategory, location: foundLocation, dateFound: dateFound, status: "FOUND", userId: user.uid, userEmail: user.email, imageUrl, createdAt: serverTimestamp() });
-      await notifyMatchesForNewItem({ id: docRef.id, type: "FOUND", title: foundTitle, description: foundDescription, category: foundCategory, location: foundLocation, dateFound, status: "FOUND", userId: user.uid, userEmail: user.email || "", imageUrl });
+      const docRef = await addDoc(collection(db, "items"), { type: "FOUND", title: foundTitle, description: foundDescription, category: foundCategory, location: foundLocation, dateFound: dateFound, status: "FOUND", userId: user.uid, userEmail: user.email, imageUrl, hidden: false, createdAt: serverTimestamp() });
+      await notifyMatchesForNewItem({ id: docRef.id, type: "FOUND", title: foundTitle, description: foundDescription, category: foundCategory, location: foundLocation, dateFound, status: "FOUND", userId: user.uid, userEmail: user.email || "", imageUrl, hidden: false });
       Alert.alert("Success", "Found item reported successfully!");
       setFoundTitle(""); setFoundDescription(""); setFoundCategory(""); setFoundLocation(""); setDateFound(""); setFoundImage(null);
       await loadItems(); setScreen("home");
@@ -517,7 +535,7 @@ export default function App() {
   };
 
   const handleDeleteItem = async (item: Item) => {
-    const admin = isAdminEmail(user?.email);
+    const admin = isModerator;
     if (!user || (item.userId !== user.uid && !admin)) { Alert.alert("Error", "You can only delete your own items."); return; }
     Alert.alert("Delete Item?", `Are you sure you want to delete "${item.title}"?`, [
       { text: "Cancel", style: "cancel" },
@@ -531,7 +549,7 @@ export default function App() {
   };
 
   const toggleHiddenItem = async (item: Item) => {
-    if (!isAdminEmail(user?.email)) { Alert.alert("Error", "Only moderators can hide posts."); return; }
+    if (!isModerator) { Alert.alert("Error", "Only moderators can hide posts."); return; }
     const hidden = !item.hidden;
     try {
       await updateDoc(doc(db, "items", item.id), { hidden });
@@ -706,9 +724,7 @@ export default function App() {
   const calculateMatches = async () => {
     setLoading(true);
     try {
-      const querySnapshot = await getDocs(collection(db, "items"));
-      const allItems: Item[] = [];
-      querySnapshot.forEach((d) => { allItems.push({ id: d.id, ...(d.data() as Omit<Item, "id">) }); });
+      const allItems = await fetchItems();
       setItems(allItems);
       const lostItems = allItems.filter((item) => !item.hidden && (item.type || "").toUpperCase() === "LOST" && (item.status || "").toUpperCase() === "LOST");
       const foundItems = allItems.filter((item) => !item.hidden && (item.type || "").toUpperCase() === "FOUND" && (item.status || "").toUpperCase() === "FOUND");
@@ -905,7 +921,7 @@ export default function App() {
               <View style={styles.recoveredNotice}><Text style={styles.recoveredNoticeText}>✅ This item has been recovered.</Text></View>
             )}
             <TouchableOpacity style={styles.deleteButton} onPress={() => handleDeleteItem(selectedItem)}><Text style={styles.deleteButtonText}>🗑️ Delete Item</Text></TouchableOpacity>
-            {isAdminEmail(user?.email) ? (
+            {isModerator ? (
               <TouchableOpacity style={styles.editButton} onPress={() => toggleHiddenItem(selectedItem)}>
                 <Text style={styles.editButtonText}>{selectedItem.hidden ? "👁 Unhide Post" : "🚫 Hide Post"}</Text>
               </TouchableOpacity>
@@ -916,7 +932,7 @@ export default function App() {
             <TouchableOpacity style={styles.primaryButton} onPress={openConversation} disabled={loading}>
               {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>💬 Message Owner</Text>}
             </TouchableOpacity>
-            {isAdminEmail(user?.email) ? (
+            {isModerator ? (
               <>
                 <TouchableOpacity style={styles.editButton} onPress={() => toggleHiddenItem(selectedItem)}>
                   <Text style={styles.editButtonText}>{selectedItem.hidden ? "👁 Unhide Post" : "🚫 Hide Post"}</Text>
@@ -1171,7 +1187,7 @@ export default function App() {
 
   // MODERATION SCREEN
   if (screen === "moderate") {
-    if (!isAdminEmail(user?.email)) {
+    if (!isModerator) {
       return (
         <View style={styles.container}>
           <TouchableOpacity onPress={() => setScreen("home")} style={styles.backButton}><Text style={styles.backText}>← Home</Text></TouchableOpacity>
@@ -1261,7 +1277,7 @@ export default function App() {
       <TouchableOpacity style={styles.secondaryButton} onPress={openBrowseItems}><Text style={styles.secondaryButtonText}>🔎 Browse Items</Text></TouchableOpacity>
       <TouchableOpacity style={styles.secondaryButton} onPress={async () => { setLoading(true); await loadItems(); await loadConversations(); setLoading(false); setScreen("conversations"); }}><Text style={styles.secondaryButtonText}>💬 My Messages</Text></TouchableOpacity>
       <TouchableOpacity style={styles.secondaryButton} onPress={async () => { await loadItems(); setScreen("profile"); }}><Text style={styles.secondaryButtonText}>👤 My Profile</Text></TouchableOpacity>
-      {isAdminEmail(user?.email) ? (
+      {isModerator ? (
         <TouchableOpacity style={styles.secondaryButton} onPress={async () => { await loadItems(); setScreen("moderate"); }}><Text style={styles.secondaryButtonText}>🛡️ Moderation</Text></TouchableOpacity>
       ) : null}
       <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}><Text style={styles.logoutText}>Logout</Text></TouchableOpacity>
