@@ -45,6 +45,20 @@ import { auth, db, storage } from "./firebaseConfig";
 import * as ImagePicker from "expo-image-picker";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import { Ionicons } from "@expo/vector-icons";
+
+const COLORS = {
+  primary: "#1E3A8A",
+  accent: "#F5B700",
+  success: "#16A34A",
+  danger: "#DC2626",
+  background: "#F4F6FB",
+  card: "#FFFFFF",
+  text: "#0F172A",
+  muted: "#64748B",
+};
+
+type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
 type Item = {
   id: string;
@@ -737,6 +751,79 @@ export default function App() {
     setLoading(false);
   };
 
+  const greetingName = (user?.email || "there").split("@")[0];
+
+  const BackLink = ({ label, onPress }: { label: string; onPress: () => void }) => (
+    <TouchableOpacity onPress={onPress} style={styles.backButton}>
+      <Ionicons name="chevron-back" size={22} color={COLORS.primary} />
+      <Text style={styles.backText}>{label}</Text>
+    </TouchableOpacity>
+  );
+
+  const Btn = ({ label, onPress, variant = "primary", icon, disabled, busy }: { label: string; onPress: () => void; variant?: "primary" | "secondary" | "danger" | "success" | "edit"; icon: IconName; disabled?: boolean; busy?: boolean }) => (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled || busy}
+      style={[
+        styles.btn,
+        variant === "primary" && styles.btnPrimary,
+        variant === "secondary" && styles.btnSecondary,
+        variant === "danger" && styles.btnDanger,
+        variant === "success" && styles.btnSuccess,
+        variant === "edit" && styles.btnEdit,
+      ]}
+    >
+      {busy ? <ActivityIndicator color={variant === "secondary" ? COLORS.primary : "#fff"} /> : (
+        <View style={styles.btnInner}>
+          <Ionicons name={icon} size={20} color={variant === "secondary" ? COLORS.primary : variant === "danger" ? COLORS.danger : variant === "edit" ? COLORS.primary : "#fff"} />
+          <Text style={[styles.buttonText, variant === "secondary" && styles.secondaryButtonText, variant === "danger" && styles.deleteButtonText, variant === "edit" && styles.editButtonText]}>{label}</Text>
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+
+  const TypePill = ({ type }: { type: string }) => {
+    const lost = (type || "").toUpperCase() === "LOST";
+    return (
+      <View style={[styles.typePill, lost ? styles.lostPill : styles.foundPill]}>
+        <Text style={[styles.typePillText, lost ? styles.lostPillText : styles.foundPillText]}>{type}</Text>
+      </View>
+    );
+  };
+
+  const ItemPhoto = ({ uri, tall }: { uri?: string; tall?: boolean }) => (
+    uri ? <Image source={{ uri }} style={tall ? styles.detailImage : styles.cardImage} /> : (
+      <View style={[styles.photoPlaceholder, tall && styles.detailPlaceholder]}>
+        <Ionicons name="image-outline" size={tall ? 48 : 36} color={COLORS.muted} />
+      </View>
+    )
+  );
+
+  const InfoRow = ({ icon, text }: { icon: IconName; text?: string }) => (
+    <View style={styles.infoRow}>
+      <Ionicons name={icon} size={16} color={COLORS.muted} />
+      <Text style={styles.infoRowText}>{text}</Text>
+    </View>
+  );
+
+  const StatusPill = ({ status }: { status: string }) => {
+    const recovered = status === "RECOVERED";
+    return (
+      <View style={[styles.statusPill, recovered && styles.statusPillOk]}>
+        {recovered ? <Ionicons name="checkmark-circle" size={14} color={COLORS.success} /> : null}
+        <Text style={[styles.statusPillText, recovered && styles.recoveredText]}>{status}</Text>
+      </View>
+    );
+  };
+
+  const EmptyState = ({ icon, title, line }: { icon: IconName; title: string; line: string }) => (
+    <View style={styles.emptyState}>
+      <Ionicons name={icon} size={56} color={COLORS.muted} />
+      <Text style={styles.emptyStateTitle}>{title}</Text>
+      <Text style={styles.emptyStateLine}>{line}</Text>
+    </View>
+  );
+
   const CategoryPickerModal = ({ visible, onClose, onSelect, selectedCategory }: { visible: boolean; onClose: () => void; onSelect: (category: string) => void; selectedCategory: string }) => (
     <Modal visible={visible} transparent animationType="slide">
       <View style={styles.modalOverlay}>
@@ -746,7 +833,7 @@ export default function App() {
             {CATEGORIES.map((cat) => (
               <TouchableOpacity key={cat} style={[styles.categoryOption, selectedCategory === cat && styles.categorySelected]} onPress={() => { onSelect(cat); onClose(); }}>
                 <Text style={[styles.categoryOptionText, selectedCategory === cat && styles.categorySelectedText]}>{cat}</Text>
-                {selectedCategory === cat && <Text style={styles.checkMark}>✓</Text>}
+                {selectedCategory === cat && <Ionicons name="checkmark" size={18} color={COLORS.primary} />}
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -760,7 +847,7 @@ export default function App() {
   if (screen === "privacy") {
     return (
       <ScrollView style={styles.container}>
-        <TouchableOpacity onPress={() => setScreen(user ? "profile" : "home")} style={styles.backButton}><Text style={styles.backText}>← Back</Text></TouchableOpacity>
+        <BackLink label="Back" onPress={() => setScreen(user ? "profile" : "home")} />
         <Text style={styles.pageTitle}>Privacy Notice</Text>
         <View style={styles.privacyCard}>
           <Text style={styles.privacyBody}>{PRIVACY_TEXT}</Text>
@@ -772,34 +859,39 @@ export default function App() {
   // LOGIN SCREEN
   if (!user) {
     return (
-      <ScrollView contentContainerStyle={styles.authContainer}>
-        <Text style={styles.logo}>🎒</Text>
-        <Text style={styles.title}>Campus Lost & Found</Text>
-        <Text style={styles.subtitle}>{isRegister ? "Create your account" : "Welcome back"}</Text>
-        <Text style={styles.campusHint}>SMSU email preferred. Gmail is allowed for testing.</Text>
-        <TextInput style={styles.input} placeholder="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-        <TextInput style={styles.input} placeholder="Password" value={password} onChangeText={setPassword} secureTextEntry />
-        {isRegister && (
-          <TouchableOpacity style={styles.privacyCheckRow} onPress={() => setPrivacyAgreed(!privacyAgreed)}>
-            <View style={[styles.checkbox, privacyAgreed && styles.checkboxChecked]}>{privacyAgreed ? <Text style={styles.checkboxMark}>✓</Text> : null}</View>
-            <Text style={styles.privacyCheckText}>I agree to the privacy notice</Text>
-          </TouchableOpacity>
-        )}
-        <TouchableOpacity onPress={() => setScreen("privacy")} style={styles.linkButton}>
-          <Text style={styles.linkText}>Read privacy notice</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.primaryButton} onPress={handleAuth} disabled={loading}>
-          {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{isRegister ? "Create Account" : "Login"}</Text>}
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => setIsRegister(!isRegister)} style={styles.linkButton}>
-          <Text style={styles.linkText}>{isRegister ? "Already have an account? Login" : "Don't have an account? Register"}</Text>
-        </TouchableOpacity>
-        {!isRegister && (
-          <TouchableOpacity onPress={handleForgotPassword} style={styles.forgotButton}>
-            <Text style={styles.forgotText}>Forgot Password?</Text>
-          </TouchableOpacity>
-        )}
-      </ScrollView>
+      <View style={styles.authShell}>
+        <View style={styles.authHeader}>
+          <Ionicons name="search-circle" size={84} color="#fff" />
+          <Text style={styles.authBrand}>Campus Lost & Found</Text>
+          <Text style={styles.authCampus}>SMSU Campus Lost & Found</Text>
+        </View>
+        <ScrollView contentContainerStyle={styles.authScroll} keyboardShouldPersistTaps="handled">
+          <View style={styles.authCard}>
+            <Text style={styles.subtitle}>{isRegister ? "Create your account" : "Welcome back"}</Text>
+            <Text style={styles.campusHint}>Sign in with your SMSU email.</Text>
+            <TextInput style={styles.input} placeholder="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholderTextColor={COLORS.muted} />
+            <TextInput style={styles.input} placeholder="Password" value={password} onChangeText={setPassword} secureTextEntry placeholderTextColor={COLORS.muted} />
+            {isRegister && (
+              <TouchableOpacity style={styles.privacyCheckRow} onPress={() => setPrivacyAgreed(!privacyAgreed)}>
+                <View style={[styles.checkbox, privacyAgreed && styles.checkboxChecked]}>{privacyAgreed ? <Ionicons name="checkmark" size={16} color="#fff" /> : null}</View>
+                <Text style={styles.privacyCheckText}>I agree to the privacy notice</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity onPress={() => setScreen("privacy")} style={styles.linkButton}>
+              <Text style={styles.linkText}>Read privacy notice</Text>
+            </TouchableOpacity>
+            <Btn label={isRegister ? "Create Account" : "Login"} icon={isRegister ? "person-add" : "log-in"} onPress={handleAuth} disabled={loading} busy={loading} />
+            <TouchableOpacity onPress={() => setIsRegister(!isRegister)} style={styles.linkButton}>
+              <Text style={styles.linkText}>{isRegister ? "Already have an account? Login" : "Don't have an account? Register"}</Text>
+            </TouchableOpacity>
+            {!isRegister && (
+              <TouchableOpacity onPress={handleForgotPassword} style={styles.forgotButton}>
+                <Text style={styles.forgotText}>Forgot Password?</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </ScrollView>
+      </View>
     );
   }
 
@@ -807,32 +899,29 @@ export default function App() {
   if (screen === "edit" && selectedItem) {
     return (
       <ScrollView style={styles.container}>
-        <TouchableOpacity onPress={() => setScreen("details")} style={styles.backButton}><Text style={styles.backText}>← Cancel</Text></TouchableOpacity>
-        <Text style={styles.pageTitle}>✏️ Edit Item</Text>
+        <BackLink label="Cancel" onPress={() => setScreen("details")} />
+        <Text style={styles.pageTitle}>Edit Item</Text>
         <Text style={styles.fieldLabel}>Item Name</Text>
-        <TextInput style={styles.input} placeholder="Item name" value={editTitle} onChangeText={setEditTitle} />
+        <TextInput style={styles.input} placeholder="Item name" value={editTitle} onChangeText={setEditTitle} placeholderTextColor={COLORS.muted} />
         <Text style={styles.fieldLabel}>Description</Text>
-        <TextInput style={[styles.input, styles.textArea]} placeholder="Description" value={editDescription} onChangeText={setEditDescription} multiline />
+        <TextInput style={[styles.input, styles.textArea]} placeholder="Description" value={editDescription} onChangeText={setEditDescription} multiline placeholderTextColor={COLORS.muted} />
         <Text style={styles.fieldLabel}>Category</Text>
         <TouchableOpacity style={styles.pickerButton} onPress={() => setShowEditCategoryModal(true)}>
-          <Text style={editCategory ? styles.pickerText : styles.pickerPlaceholder}>{editCategory || "Select a category"}</Text>
-          <Text style={styles.pickerArrow}>▼</Text>
+          <View style={styles.pickerLeft}><Ionicons name="pricetag" size={18} color={COLORS.muted} /><Text style={editCategory ? styles.pickerText : styles.pickerPlaceholder}>{editCategory || "Select a category"}</Text></View>
+          <Ionicons name="chevron-down" size={18} color={COLORS.muted} />
         </TouchableOpacity>
         <CategoryPickerModal visible={showEditCategoryModal} onClose={() => setShowEditCategoryModal(false)} onSelect={setEditCategory} selectedCategory={editCategory} />
         <Text style={styles.fieldLabel}>Location</Text>
-        <TextInput style={styles.input} placeholder="Location" value={editLocation} onChangeText={setEditLocation} />
+        <View style={styles.inputIconWrap}><Ionicons name="location" size={18} color={COLORS.muted} /><TextInput style={styles.inputFlex} placeholder="Location" value={editLocation} onChangeText={setEditLocation} placeholderTextColor={COLORS.muted} /></View>
         <Text style={styles.fieldLabel}>Date {selectedItem.type === "LOST" ? "Lost" : "Found"}</Text>
         <TouchableOpacity style={styles.pickerButton} onPress={() => setShowEditDatePicker(true)}>
-          <Text style={editDate ? styles.pickerText : styles.pickerPlaceholder}>{editDate || "Select date"}</Text>
-          <Text style={styles.pickerArrow}>📅</Text>
+          <View style={styles.pickerLeft}><Ionicons name="calendar" size={18} color={COLORS.muted} /><Text style={editDate ? styles.pickerText : styles.pickerPlaceholder}>{editDate || "Select date"}</Text></View>
         </TouchableOpacity>
         {showEditDatePicker && (<DateTimePicker value={editDateObj} mode="date" display={Platform.OS === "ios" ? "spinner" : "default"} onChange={(event, selectedDate) => { setShowEditDatePicker(Platform.OS === "ios"); if (selectedDate) { setEditDateObj(selectedDate); setEditDate(formatDate(selectedDate)); } }} />)}
-        {editImage ? <Image source={{ uri: editImage }} style={styles.formImage} /> : null}
-        <TouchableOpacity style={styles.photoButton} onPress={() => pickImage("edit")}><Text style={styles.photoButtonText}>{editImage ? "📷 Change Photo" : "📷 Add Photo (Optional)"}</Text></TouchableOpacity>
-        <TouchableOpacity style={styles.primaryButton} onPress={handleSaveEdit} disabled={loading}>
-          {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>💾 Save Changes</Text>}
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.deleteButton} onPress={() => handleDeleteItem(selectedItem)}><Text style={styles.deleteButtonText}>🗑️ Delete Item</Text></TouchableOpacity>
+        <ItemPhoto uri={editImage || undefined} />
+        <Btn label={editImage ? "Change Photo" : "Add Photo (Optional)"} icon="camera" variant="secondary" onPress={() => pickImage("edit")} />
+        <Btn label="Save Changes" icon="create" onPress={handleSaveEdit} disabled={loading} busy={loading} />
+        <Btn label="Delete Item" icon="trash" variant="danger" onPress={() => handleDeleteItem(selectedItem)} />
       </ScrollView>
     );
   }
@@ -841,16 +930,16 @@ export default function App() {
   if (screen === "conversations") {
     return (
       <View style={styles.container}>
-        <TouchableOpacity onPress={() => setScreen("home")} style={styles.backButton}><Text style={styles.backText}>← Home</Text></TouchableOpacity>
-        <Text style={styles.pageTitle}>💬 My Messages</Text>
-        {loading ? (<ActivityIndicator size="large" color="#2563eb" style={{ marginTop: 40 }} />) : (
+        <BackLink label="Home" onPress={() => setScreen("home")} />
+        <Text style={styles.pageTitle}>My Messages</Text>
+        {loading ? (<ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 40 }} />) : (
           <FlatList
             data={conversations}
             keyExtractor={(item) => item.id}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefreshConversations} colors={["#2563eb"]} tintColor="#2563eb" />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefreshConversations} colors={[COLORS.primary]} tintColor={COLORS.primary} />}
             renderItem={({ item }) => (
               <TouchableOpacity style={styles.convoCard} onPress={() => openConversationFromList(item)}>
-                <View style={styles.convoIcon}><Text style={styles.convoIconText}>💬</Text></View>
+                <View style={styles.convoIcon}><Ionicons name="chatbubbles" size={22} color={COLORS.primary} /></View>
                 <View style={styles.convoContent}>
                   <Text style={styles.convoTitle} numberOfLines={1}>{item.itemTitle}</Text>
                   <Text style={styles.convoLastMessage} numberOfLines={1}>{item.otherUserEmail || "User"}</Text>
@@ -859,7 +948,7 @@ export default function App() {
                 <Text style={styles.convoTime}>{formatMessageTime(item.lastMessageTime)}</Text>
               </TouchableOpacity>
             )}
-            ListEmptyComponent={<View style={styles.emptyConvo}><Text style={styles.emptyConvoIcon}>💬</Text><Text style={styles.emptyConvoTitle}>No conversations yet</Text><Text style={styles.emptyConvoText}>Start a conversation by messaging someone about their item.</Text></View>}
+            ListEmptyComponent={<EmptyState icon="chatbubbles-outline" title="No conversations yet" line="Start a conversation by messaging someone about their item." />}
           />
         )}
       </View>
@@ -870,26 +959,30 @@ export default function App() {
   if (screen === "notifications") {
     return (
       <View style={styles.container}>
-        <TouchableOpacity onPress={() => setScreen("home")} style={styles.backButton}><Text style={styles.backText}>← Home</Text></TouchableOpacity>
+        <BackLink label="Home" onPress={() => setScreen("home")} />
         <View style={styles.notifHeader}>
-          <Text style={styles.pageTitle}>🔔 Notifications</Text>
+          <Text style={styles.pageTitle}>Notifications</Text>
           {unreadCount > 0 && (<TouchableOpacity onPress={markAllNotificationsRead}><Text style={styles.markAllRead}>Mark all read</Text></TouchableOpacity>)}
         </View>
         <FlatList
           data={notifications}
           keyExtractor={(item) => item.id}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefreshNotifications} colors={["#2563eb"]} tintColor="#2563eb" />}
-          renderItem={({ item }) => (
-            <TouchableOpacity style={[styles.notifCard, !item.read && styles.notifUnread]} onPress={() => openNotification(item)}>
-              <View style={styles.notifIconContainer}><Text style={styles.notifIcon}>{item.type === "MATCH" ? "🔔" : item.type === "MESSAGE" ? "💬" : "📋"}</Text></View>
-              <View style={styles.notifContent}>
-                <Text style={styles.notifTitle}>{item.title}</Text>
-                <Text style={styles.notifMessage}>{item.message}</Text>
-                {!item.read && <View style={styles.unreadDot} />}
-              </View>
-            </TouchableOpacity>
-          )}
-          ListEmptyComponent={<View style={styles.emptyNotif}><Text style={styles.emptyNotifIcon}>🔔</Text><Text style={styles.emptyNotifTitle}>No notifications yet</Text><Text style={styles.emptyNotifText}>You'll be notified about messages, possible matches, and recovered items.</Text></View>}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefreshNotifications} colors={[COLORS.primary]} tintColor={COLORS.primary} />}
+          renderItem={({ item }) => {
+            const icon: IconName = item.type === "MATCH" ? "git-compare" : item.type === "MESSAGE" ? "chatbubbles" : "checkmark-circle";
+            const tint = item.type === "MATCH" ? COLORS.accent : item.type === "MESSAGE" ? COLORS.primary : COLORS.success;
+            return (
+              <TouchableOpacity style={[styles.notifCard, !item.read && styles.notifUnread]} onPress={() => openNotification(item)}>
+                <View style={[styles.notifIconContainer, { backgroundColor: `${tint}22` }]}><Ionicons name={icon} size={22} color={tint} /></View>
+                <View style={styles.notifContent}>
+                  <Text style={styles.notifTitle}>{item.title}</Text>
+                  <Text style={styles.notifMessage}>{item.message}</Text>
+                  {!item.read && <View style={styles.unreadDot} />}
+                </View>
+              </TouchableOpacity>
+            );
+          }}
+          ListEmptyComponent={<EmptyState icon="notifications-outline" title="No notifications yet" line="You'll be notified about messages, possible matches, and recovered items." />}
         />
       </View>
     );
@@ -899,45 +992,41 @@ export default function App() {
   if (screen === "details" && selectedItem) {
     return (
       <ScrollView style={styles.container}>
-        <TouchableOpacity onPress={() => setScreen(detailsBackScreen)} style={styles.backButton}><Text style={styles.backText}>← Back</Text></TouchableOpacity>
-        <Text style={styles.pageTitle}>{selectedItem.title}</Text>
-        <View style={[styles.badge, selectedItem.type === "LOST" ? styles.lostBadge : styles.foundBadge]}><Text style={styles.badgeText}>{selectedItem.type}</Text></View>
-        {selectedItem.imageUrl ? <Image source={{ uri: selectedItem.imageUrl }} style={styles.detailImage} /> : null}
+        <BackLink label="Back" onPress={() => setScreen(detailsBackScreen)} />
+        <ItemPhoto uri={selectedItem.imageUrl} tall />
+        <View style={styles.detailTitleRow}>
+          <Text style={styles.pageTitle}>{selectedItem.title}</Text>
+          <TypePill type={selectedItem.type} />
+        </View>
         <View style={styles.detailCard}>
-          <Text style={styles.detailLabel}>Category</Text><Text style={styles.detailValue}>{selectedItem.category}</Text>
-          <Text style={styles.detailLabel}>Description</Text><Text style={styles.detailValue}>{selectedItem.description}</Text>
-          <Text style={styles.detailLabel}>Location</Text><Text style={styles.detailValue}>{selectedItem.location}</Text>
-          <Text style={styles.detailLabel}>Date</Text><Text style={styles.detailValue}>{selectedItem.dateLost || selectedItem.dateFound}</Text>
-          <Text style={styles.detailLabel}>Status</Text><Text style={styles.detailValue}>{selectedItem.status}</Text>
+          <View style={styles.detailInfoRow}><Ionicons name="pricetag" size={18} color={COLORS.muted} /><View><Text style={styles.detailLabel}>Category</Text><Text style={styles.detailValue}>{selectedItem.category}</Text></View></View>
+          <View style={styles.detailInfoRow}><Ionicons name="document-text-outline" size={18} color={COLORS.muted} /><View style={{ flex: 1 }}><Text style={styles.detailLabel}>Description</Text><Text style={styles.detailValue}>{selectedItem.description}</Text></View></View>
+          <View style={styles.detailInfoRow}><Ionicons name="location" size={18} color={COLORS.muted} /><View><Text style={styles.detailLabel}>Location</Text><Text style={styles.detailValue}>{selectedItem.location}</Text></View></View>
+          <View style={styles.detailInfoRow}><Ionicons name="calendar" size={18} color={COLORS.muted} /><View><Text style={styles.detailLabel}>Date</Text><Text style={styles.detailValue}>{selectedItem.dateLost || selectedItem.dateFound}</Text></View></View>
+          <View style={styles.detailInfoRow}><Ionicons name="checkmark-circle" size={18} color={COLORS.muted} /><View><Text style={styles.detailLabel}>Status</Text><StatusPill status={selectedItem.status} /></View></View>
           {selectedItem.hidden ? <Text style={styles.hiddenBanner}>This post is hidden by a moderator.</Text> : null}
         </View>
         {selectedItem.userId === user?.uid ? (
           <>
             <View style={styles.ownerNotice}><Text style={styles.ownerNoticeText}>This is your own report.</Text></View>
-            <TouchableOpacity style={styles.editButton} onPress={() => openEditScreen(selectedItem)}><Text style={styles.editButtonText}>✏️ Edit Item</Text></TouchableOpacity>
+            <Btn label="Edit Item" icon="create" variant="edit" onPress={() => openEditScreen(selectedItem)} />
             {selectedItem.status !== "RECOVERED" ? (
-              <TouchableOpacity style={styles.recoveredButton} onPress={() => markAsRecovered(selectedItem)}><Text style={styles.recoveredButtonText}>✅ Mark as Recovered</Text></TouchableOpacity>
+              <Btn label="Mark as Recovered" icon="checkmark-circle" variant="success" onPress={() => markAsRecovered(selectedItem)} />
             ) : (
-              <View style={styles.recoveredNotice}><Text style={styles.recoveredNoticeText}>✅ This item has been recovered.</Text></View>
+              <View style={styles.recoveredNotice}><Ionicons name="checkmark-circle" size={18} color={COLORS.success} /><Text style={styles.recoveredNoticeText}>This item has been recovered.</Text></View>
             )}
-            <TouchableOpacity style={styles.deleteButton} onPress={() => handleDeleteItem(selectedItem)}><Text style={styles.deleteButtonText}>🗑️ Delete Item</Text></TouchableOpacity>
+            <Btn label="Delete Item" icon="trash" variant="danger" onPress={() => handleDeleteItem(selectedItem)} />
             {isModerator ? (
-              <TouchableOpacity style={styles.editButton} onPress={() => toggleHiddenItem(selectedItem)}>
-                <Text style={styles.editButtonText}>{selectedItem.hidden ? "👁 Unhide Post" : "🚫 Hide Post"}</Text>
-              </TouchableOpacity>
+              <Btn label={selectedItem.hidden ? "Unhide Post" : "Hide Post"} icon={selectedItem.hidden ? "eye" : "eye-off"} variant="edit" onPress={() => toggleHiddenItem(selectedItem)} />
             ) : null}
           </>
         ) : (
           <>
-            <TouchableOpacity style={styles.primaryButton} onPress={openConversation} disabled={loading}>
-              {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>💬 Message Owner</Text>}
-            </TouchableOpacity>
+            <Btn label="Message Owner" icon="chatbubbles" onPress={openConversation} disabled={loading} busy={loading} />
             {isModerator ? (
               <>
-                <TouchableOpacity style={styles.editButton} onPress={() => toggleHiddenItem(selectedItem)}>
-                  <Text style={styles.editButtonText}>{selectedItem.hidden ? "👁 Unhide Post" : "🚫 Hide Post"}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.deleteButton} onPress={() => handleDeleteItem(selectedItem)}><Text style={styles.deleteButtonText}>🗑️ Delete as Moderator</Text></TouchableOpacity>
+                <Btn label={selectedItem.hidden ? "Unhide Post" : "Hide Post"} icon={selectedItem.hidden ? "eye" : "eye-off"} variant="edit" onPress={() => toggleHiddenItem(selectedItem)} />
+                <Btn label="Delete as Moderator" icon="trash" variant="danger" onPress={() => handleDeleteItem(selectedItem)} />
               </>
             ) : null}
           </>
@@ -950,36 +1039,51 @@ export default function App() {
   if (screen === "matches") {
     return (
       <ScrollView style={styles.container}>
-        <TouchableOpacity onPress={() => setScreen("home")} style={styles.backButton}><Text style={styles.backText}>← Home</Text></TouchableOpacity>
-        <Text style={styles.pageTitle}>🔔 Possible Matches</Text>
+        <BackLink label="Home" onPress={() => setScreen("home")} />
+        <Text style={styles.pageTitle}>Possible Matches</Text>
         <Text style={styles.matchIntro}>Matches are based on category, location, keywords, and date.</Text>
         {matchResults.length === 0 ? (
-          <View style={styles.noMatchCard}><Text style={styles.noMatchTitle}>No possible matches yet</Text><Text style={styles.noMatchText}>Add detailed lost and found reports to improve matching.</Text></View>
+          <EmptyState icon="git-compare-outline" title="No possible matches yet" line="Add detailed lost and found reports to improve matching." />
         ) : (
           matchResults.map((match, index) => {
             const reasons = getMatchBreakdown(match.lostItem, match.foundItem);
+            const scoreColor = match.score >= 75 ? COLORS.success : match.score >= 50 ? COLORS.accent : COLORS.muted;
             return (
               <View key={`${match.lostItem.id}-${match.foundItem.id}-${index}`} style={styles.matchCard}>
-                <View style={styles.matchScoreCircle}><Text style={styles.matchScore}>{match.score}%</Text></View>
-                <Text style={styles.matchLabel}>{getMatchLabel(match.score)}</Text>
+                <View style={[styles.matchScoreCircle, { backgroundColor: `${scoreColor}22`, borderColor: scoreColor }]}><Text style={[styles.matchScore, { color: scoreColor }]}>{match.score}%</Text></View>
+                <Text style={[styles.matchLabel, { color: scoreColor }]}>{getMatchLabel(match.score)}</Text>
                 <Text style={styles.matchReasonTitle}>Why this matches</Text>
                 <View style={styles.reasonBox}>
-                  <Text style={styles.reasonText}>{reasons.category ? "✓" : "○"} Category</Text>
-                  <Text style={styles.reasonText}>{reasons.location ? "✓" : "○"} Location</Text>
-                  <Text style={styles.reasonText}>{reasons.keywords ? "✓" : "○"} Keywords</Text>
-                  <Text style={styles.reasonText}>{reasons.date ? "✓" : "○"} Date</Text>                </View>
-                <Text style={styles.matchSectionTitle}>🔍 Lost Item</Text>
-                <Text style={styles.matchItemTitle}>{match.lostItem.title}</Text>
-                <Text style={styles.matchInfo}>📁 {match.lostItem.category}</Text>
-                <Text style={styles.matchInfo}>📍 {match.lostItem.location}</Text>
-                <Text style={styles.matchInfo}>📅 {match.lostItem.dateLost}</Text>
-                <View style={styles.matchDivider} />
-                <Text style={styles.matchSectionTitle}>📦 Found Item</Text>
-                <Text style={styles.matchItemTitle}>{match.foundItem.title}</Text>
-                <Text style={styles.matchInfo}>📁 {match.foundItem.category}</Text>
-                <Text style={styles.matchInfo}>📍 {match.foundItem.location}</Text>
-                <Text style={styles.matchInfo}>📅 {match.foundItem.dateFound}</Text>
-                <TouchableOpacity style={styles.matchButton} onPress={() => { setSelectedItem(match.foundItem); setDetailsBackScreen("matches"); setScreen("details"); }}><Text style={styles.buttonText}>View Found Item</Text></TouchableOpacity>
+                  {([
+                    ["Category", reasons.category],
+                    ["Location", reasons.location],
+                    ["Keywords", reasons.keywords],
+                    ["Date", reasons.date],
+                  ] as const).map(([label, ok]) => (
+                    <View key={label} style={styles.reasonChip}>
+                      <Ionicons name={ok ? "checkmark-circle" : "ellipse-outline"} size={16} color={ok ? COLORS.success : COLORS.muted} />
+                      <Text style={styles.reasonText}>{label}</Text>
+                    </View>
+                  ))}
+                </View>
+                <View style={styles.matchPair}>
+                  <View style={styles.matchMini}>
+                    <TypePill type="LOST" />
+                    <Text style={styles.matchItemTitle}>{match.lostItem.title}</Text>
+                    <InfoRow icon="pricetag" text={match.lostItem.category} />
+                    <InfoRow icon="location" text={match.lostItem.location} />
+                    <InfoRow icon="calendar" text={match.lostItem.dateLost} />
+                  </View>
+                  <Ionicons name="arrow-forward" size={20} color={COLORS.muted} />
+                  <View style={styles.matchMini}>
+                    <TypePill type="FOUND" />
+                    <Text style={styles.matchItemTitle}>{match.foundItem.title}</Text>
+                    <InfoRow icon="pricetag" text={match.foundItem.category} />
+                    <InfoRow icon="location" text={match.foundItem.location} />
+                    <InfoRow icon="calendar" text={match.foundItem.dateFound} />
+                  </View>
+                </View>
+                <Btn label="View Found Item" icon="cube" onPress={() => { setSelectedItem(match.foundItem); setDetailsBackScreen("matches"); setScreen("details"); }} />
               </View>
             );
           })
@@ -992,7 +1096,7 @@ export default function App() {
   if (screen === "messages" && selectedItem && conversationId) {
     return (
       <KeyboardAvoidingView style={styles.messageContainer} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={Platform.OS === "ios" ? 10 : 0}>
-        <TouchableOpacity onPress={() => setScreen("conversations")} style={styles.backButton}><Text style={styles.backText}>← Back to Messages</Text></TouchableOpacity>
+        <BackLink label="Back to Messages" onPress={() => setScreen("conversations")} />
         <View style={styles.messageItemHeader}>
           <Text style={styles.messageItemTitle}>{selectedItem.title}</Text>
           <Text style={styles.messageItemSubtitle}>{selectedItem.type} • {selectedItem.location}</Text>
@@ -1013,11 +1117,11 @@ export default function App() {
               </View>
             );
           }}
-          ListEmptyComponent={<Text style={styles.emptyText}>No messages yet. Start the conversation!</Text>}
+          ListEmptyComponent={<EmptyState icon="chatbubbles-outline" title="No messages yet" line="Start the conversation!" />}
         />
         <View style={styles.messageInputRow}>
-          <TextInput style={styles.messageInput} placeholder="Type a message..." value={messageText} onChangeText={setMessageText} multiline />
-          <TouchableOpacity style={styles.sendButton} onPress={sendMessage}><Text style={styles.sendButtonText}>➤</Text></TouchableOpacity>
+          <TextInput style={styles.messageInput} placeholder="Type a message..." value={messageText} onChangeText={setMessageText} multiline placeholderTextColor={COLORS.muted} />
+          <TouchableOpacity style={styles.sendButton} onPress={sendMessage}><Ionicons name="send" size={18} color="#fff" /></TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
     );
@@ -1027,66 +1131,77 @@ export default function App() {
   if (screen === "lost") {
     return (
       <ScrollView style={styles.container}>
-        <TouchableOpacity onPress={() => setScreen("home")} style={styles.backButton}><Text style={styles.backText}>← Back</Text></TouchableOpacity>
-        <Text style={styles.pageTitle}>🔍 Report Lost Item</Text>
+        <BackLink label="Back" onPress={() => setScreen("home")} />
+        <Text style={styles.pageTitle}>Report Lost Item</Text>
         <Text style={styles.fieldLabel}>Item Name</Text>
-        <TextInput style={styles.input} placeholder="e.g., Black Backpack" value={lostTitle} onChangeText={setLostTitle} />
+        <TextInput style={styles.input} placeholder="e.g., Black Backpack" value={lostTitle} onChangeText={setLostTitle} placeholderTextColor={COLORS.muted} />
         <Text style={styles.fieldLabel}>Description</Text>
-        <TextInput style={[styles.input, styles.textArea]} placeholder="Describe your item in detail..." value={lostDescription} onChangeText={setLostDescription} multiline />
+        <TextInput style={[styles.input, styles.textArea]} placeholder="Describe your item in detail..." value={lostDescription} onChangeText={setLostDescription} multiline placeholderTextColor={COLORS.muted} />
         <Text style={styles.fieldLabel}>Category</Text>
         <TouchableOpacity style={styles.pickerButton} onPress={() => setShowLostCategoryModal(true)}>
-          <Text style={lostCategory ? styles.pickerText : styles.pickerPlaceholder}>{lostCategory || "Select a category"}</Text>
-          <Text style={styles.pickerArrow}>▼</Text>
+          <View style={styles.pickerLeft}><Ionicons name="pricetag" size={18} color={COLORS.muted} /><Text style={lostCategory ? styles.pickerText : styles.pickerPlaceholder}>{lostCategory || "Select a category"}</Text></View>
+          <Ionicons name="chevron-down" size={18} color={COLORS.muted} />
         </TouchableOpacity>
         <CategoryPickerModal visible={showLostCategoryModal} onClose={() => setShowLostCategoryModal(false)} onSelect={setLostCategory} selectedCategory={lostCategory} />
         <Text style={styles.fieldLabel}>Location</Text>
-        <TextInput style={styles.input} placeholder="e.g., Library, Building A" value={lostLocation} onChangeText={setLostLocation} />
+        <View style={styles.inputIconWrap}><Ionicons name="location" size={18} color={COLORS.muted} /><TextInput style={styles.inputFlex} placeholder="e.g., Library, Building A" value={lostLocation} onChangeText={setLostLocation} placeholderTextColor={COLORS.muted} /></View>
         <Text style={styles.fieldLabel}>Date Lost</Text>
         <TouchableOpacity style={styles.pickerButton} onPress={() => setShowLostDatePicker(true)}>
-          <Text style={dateLost ? styles.pickerText : styles.pickerPlaceholder}>{dateLost || "Select date"}</Text>
-          <Text style={styles.pickerArrow}>📅</Text>
+          <View style={styles.pickerLeft}><Ionicons name="calendar" size={18} color={COLORS.muted} /><Text style={dateLost ? styles.pickerText : styles.pickerPlaceholder}>{dateLost || "Select date"}</Text></View>
         </TouchableOpacity>
         {showLostDatePicker && (<DateTimePicker value={lostDateObj} mode="date" display={Platform.OS === "ios" ? "spinner" : "default"} maximumDate={new Date()} onChange={(event, selectedDate) => { setShowLostDatePicker(Platform.OS === "ios"); if (selectedDate) { setLostDateObj(selectedDate); setDateLost(formatDate(selectedDate)); } }} />)}
         {Platform.OS === "ios" && showLostDatePicker && (<TouchableOpacity style={styles.datePickerDone} onPress={() => setShowLostDatePicker(false)}><Text style={styles.datePickerDoneText}>Done</Text></TouchableOpacity>)}
-        {lostImage ? <Image source={{ uri: lostImage }} style={styles.formImage} /> : null}
-        <TouchableOpacity style={styles.photoButton} onPress={() => pickImage("lost")}><Text style={styles.photoButtonText}>{lostImage ? "📷 Change Photo" : "📷 Add Photo (Optional)"}</Text></TouchableOpacity>
-        <TouchableOpacity style={styles.primaryButton} onPress={handleSubmitLostItem} disabled={loading}>
-          {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Submit Lost Item</Text>}
-        </TouchableOpacity>
+        <ItemPhoto uri={lostImage || undefined} />
+        <Btn label={lostImage ? "Change Photo" : "Add Photo (Optional)"} icon="camera" variant="secondary" onPress={() => pickImage("lost")} />
+        <Btn label="Submit Lost Item" icon="search" onPress={handleSubmitLostItem} disabled={loading} busy={loading} />
       </ScrollView>
     );
   }
+
+  const renderItemCard = (item: Item, onPress: () => void, extra?: React.ReactNode) => (
+    <TouchableOpacity style={styles.itemCard} onPress={onPress}>
+      <ItemPhoto uri={item.imageUrl} />
+      <View style={styles.itemBody}>
+        <View style={styles.itemHeader}>
+          <Text style={styles.itemTitle}>{item.title}</Text>
+          <TypePill type={item.type} />
+        </View>
+        <InfoRow icon="pricetag" text={item.category} />
+        <InfoRow icon="location" text={item.location} />
+        <InfoRow icon="calendar" text={item.dateLost || item.dateFound} />
+        <StatusPill status={item.status} />
+        {extra}
+      </View>
+    </TouchableOpacity>
+  );
 
   // FOUND ITEM SCREEN
   if (screen === "found") {
     return (
       <ScrollView style={styles.container}>
-        <TouchableOpacity onPress={() => setScreen("home")} style={styles.backButton}><Text style={styles.backText}>← Back</Text></TouchableOpacity>
-        <Text style={styles.pageTitle}>📦 Report Found Item</Text>
+        <BackLink label="Back" onPress={() => setScreen("home")} />
+        <Text style={styles.pageTitle}>Report Found Item</Text>
         <Text style={styles.fieldLabel}>Item Name</Text>
-        <TextInput style={styles.input} placeholder="e.g., Blue Water Bottle" value={foundTitle} onChangeText={setFoundTitle} />
+        <TextInput style={styles.input} placeholder="e.g., Blue Water Bottle" value={foundTitle} onChangeText={setFoundTitle} placeholderTextColor={COLORS.muted} />
         <Text style={styles.fieldLabel}>Description</Text>
-        <TextInput style={[styles.input, styles.textArea]} placeholder="Describe the item in detail..." value={foundDescription} onChangeText={setFoundDescription} multiline />
+        <TextInput style={[styles.input, styles.textArea]} placeholder="Describe the item in detail..." value={foundDescription} onChangeText={setFoundDescription} multiline placeholderTextColor={COLORS.muted} />
         <Text style={styles.fieldLabel}>Category</Text>
         <TouchableOpacity style={styles.pickerButton} onPress={() => setShowFoundCategoryModal(true)}>
-          <Text style={foundCategory ? styles.pickerText : styles.pickerPlaceholder}>{foundCategory || "Select a category"}</Text>
-          <Text style={styles.pickerArrow}>▼</Text>
+          <View style={styles.pickerLeft}><Ionicons name="pricetag" size={18} color={COLORS.muted} /><Text style={foundCategory ? styles.pickerText : styles.pickerPlaceholder}>{foundCategory || "Select a category"}</Text></View>
+          <Ionicons name="chevron-down" size={18} color={COLORS.muted} />
         </TouchableOpacity>
         <CategoryPickerModal visible={showFoundCategoryModal} onClose={() => setShowFoundCategoryModal(false)} onSelect={setFoundCategory} selectedCategory={foundCategory} />
         <Text style={styles.fieldLabel}>Location</Text>
-        <TextInput style={styles.input} placeholder="e.g., Cafeteria, Room 101" value={foundLocation} onChangeText={setFoundLocation} />
+        <View style={styles.inputIconWrap}><Ionicons name="location" size={18} color={COLORS.muted} /><TextInput style={styles.inputFlex} placeholder="e.g., Cafeteria, Room 101" value={foundLocation} onChangeText={setFoundLocation} placeholderTextColor={COLORS.muted} /></View>
         <Text style={styles.fieldLabel}>Date Found</Text>
         <TouchableOpacity style={styles.pickerButton} onPress={() => setShowFoundDatePicker(true)}>
-          <Text style={dateFound ? styles.pickerText : styles.pickerPlaceholder}>{dateFound || "Select date"}</Text>
-          <Text style={styles.pickerArrow}>📅</Text>
+          <View style={styles.pickerLeft}><Ionicons name="calendar" size={18} color={COLORS.muted} /><Text style={dateFound ? styles.pickerText : styles.pickerPlaceholder}>{dateFound || "Select date"}</Text></View>
         </TouchableOpacity>
         {showFoundDatePicker && (<DateTimePicker value={foundDateObj} mode="date" display={Platform.OS === "ios" ? "spinner" : "default"} maximumDate={new Date()} onChange={(event, selectedDate) => { setShowFoundDatePicker(Platform.OS === "ios"); if (selectedDate) { setFoundDateObj(selectedDate); setDateFound(formatDate(selectedDate)); } }} />)}
         {Platform.OS === "ios" && showFoundDatePicker && (<TouchableOpacity style={styles.datePickerDone} onPress={() => setShowFoundDatePicker(false)}><Text style={styles.datePickerDoneText}>Done</Text></TouchableOpacity>)}
-        {foundImage ? <Image source={{ uri: foundImage }} style={styles.formImage} /> : null}
-        <TouchableOpacity style={styles.photoButton} onPress={() => pickImage("found")}><Text style={styles.photoButtonText}>{foundImage ? "📷 Change Photo" : "📷 Add Photo (Optional)"}</Text></TouchableOpacity>
-        <TouchableOpacity style={styles.primaryButton} onPress={handleSubmitFoundItem} disabled={loading}>
-          {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Submit Found Item</Text>}
-        </TouchableOpacity>
+        <ItemPhoto uri={foundImage || undefined} />
+        <Btn label={foundImage ? "Change Photo" : "Add Photo (Optional)"} icon="camera" variant="secondary" onPress={() => pickImage("found")} />
+        <Btn label="Submit Found Item" icon="cube" onPress={handleSubmitFoundItem} disabled={loading} busy={loading} />
       </ScrollView>
     );
   }
@@ -1095,45 +1210,34 @@ export default function App() {
   if (screen === "browse") {
     return (
       <View style={styles.container}>
-        <TouchableOpacity onPress={() => setScreen("home")} style={styles.backButton}><Text style={styles.backText}>← Home</Text></TouchableOpacity>
+        <BackLink label="Home" onPress={() => setScreen("home")} />
         <Text style={styles.pageTitle}>Browse Items</Text>
-        <TextInput style={styles.input} placeholder="🔎 Search items..." value={searchText} onChangeText={setSearchText} />
-        <View style={styles.filterRow}>
-          <TouchableOpacity style={[styles.filterButton, typeFilter === "ALL" && styles.activeFilter]} onPress={() => setTypeFilter("ALL")}><Text style={typeFilter === "ALL" ? styles.activeFilterText : styles.filterText}>All</Text></TouchableOpacity>
-          <TouchableOpacity style={[styles.filterButton, typeFilter === "LOST" && styles.activeFilter]} onPress={() => setTypeFilter("LOST")}><Text style={typeFilter === "LOST" ? styles.activeFilterText : styles.filterText}>Lost</Text></TouchableOpacity>
-          <TouchableOpacity style={[styles.filterButton, typeFilter === "FOUND" && styles.activeFilter]} onPress={() => setTypeFilter("FOUND")}><Text style={typeFilter === "FOUND" ? styles.activeFilterText : styles.filterText}>Found</Text></TouchableOpacity>
+        <TextInput style={styles.input} placeholder="Search items..." value={searchText} onChangeText={setSearchText} placeholderTextColor={COLORS.muted} />
+        <View style={styles.segment}>
+          {(["ALL", "LOST", "FOUND"] as const).map((t) => (
+            <TouchableOpacity key={t} style={[styles.segmentBtn, typeFilter === t && styles.segmentBtnOn]} onPress={() => setTypeFilter(t)}>
+              <Text style={typeFilter === t ? styles.segmentTextOn : styles.segmentText}>{t === "ALL" ? "All" : t === "LOST" ? "Lost" : "Found"}</Text>
+            </TouchableOpacity>
+          ))}
         </View>
-        <TextInput style={styles.input} placeholder="Filter by category" value={categoryFilter} onChangeText={setCategoryFilter} />
-        <TextInput style={styles.input} placeholder="Filter by location" value={locationFilter} onChangeText={setLocationFilter} />
+        <TextInput style={styles.input} placeholder="Filter by category" value={categoryFilter} onChangeText={setCategoryFilter} placeholderTextColor={COLORS.muted} />
+        <TextInput style={styles.input} placeholder="Filter by location" value={locationFilter} onChangeText={setLocationFilter} placeholderTextColor={COLORS.muted} />
         <TouchableOpacity style={styles.clearButton} onPress={clearFilters}><Text style={styles.clearText}>Clear Filters</Text></TouchableOpacity>
-        <Text style={styles.sortLabel}>Sort by:</Text>
+        <Text style={styles.sortLabel}>Sort by</Text>
         <View style={styles.sortRow}>
-          <TouchableOpacity style={[styles.sortButton, sortBy === "newest" && styles.activeSortButton]} onPress={() => setSortBy("newest")}><Text style={sortBy === "newest" ? styles.activeSortText : styles.sortText}>Newest</Text></TouchableOpacity>
-          <TouchableOpacity style={[styles.sortButton, sortBy === "oldest" && styles.activeSortButton]} onPress={() => setSortBy("oldest")}><Text style={sortBy === "oldest" ? styles.activeSortText : styles.sortText}>Oldest</Text></TouchableOpacity>
-          <TouchableOpacity style={[styles.sortButton, sortBy === "az" && styles.activeSortButton]} onPress={() => setSortBy("az")}><Text style={sortBy === "az" ? styles.activeSortText : styles.sortText}>A-Z</Text></TouchableOpacity>
-          <TouchableOpacity style={[styles.sortButton, sortBy === "za" && styles.activeSortButton]} onPress={() => setSortBy("za")}><Text style={sortBy === "za" ? styles.activeSortText : styles.sortText}>Z-A</Text></TouchableOpacity>
+          {([["newest", "Newest"], ["oldest", "Oldest"], ["az", "A-Z"], ["za", "Z-A"]] as const).map(([key, label]) => (
+            <TouchableOpacity key={key} style={[styles.chip, sortBy === key && styles.chipOn]} onPress={() => setSortBy(key)}>
+              <Text style={sortBy === key ? styles.chipTextOn : styles.chipText}>{label}</Text>
+            </TouchableOpacity>
+          ))}
         </View>
         <Text style={styles.resultText}>{filteredItems.length} item(s) found</Text>
         <FlatList
           data={filteredItems}
           keyExtractor={(item) => item.id}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefreshBrowse} colors={["#2563eb"]} tintColor="#2563eb" />}
-          renderItem={({ item }) => (
-            <TouchableOpacity style={styles.itemCard} onPress={() => { setSelectedItem(item); setDetailsBackScreen("browse"); setScreen("details"); }}>
-              {item.imageUrl ? <Image source={{ uri: item.imageUrl }} style={styles.cardImage} /> : null}
-              <View style={styles.itemHeader}>
-                <Text style={styles.itemTitle}>{item.title}</Text>
-                <Text style={item.type === "LOST" ? styles.lostText : styles.foundText}>{item.type}</Text>
-              </View>
-              <Text style={styles.categoryTag}>📁 {item.category}</Text>
-              <Text style={styles.description}>{item.description}</Text>
-              <Text>📍 {item.location}</Text>
-              <Text>📅 {item.dateLost || item.dateFound}</Text>
-              <Text style={item.status === "RECOVERED" ? styles.recoveredText : styles.statusText}>Status: {item.status}</Text>
-              <Text style={styles.tapText}>Tap to view details →</Text>
-            </TouchableOpacity>
-          )}
-          ListEmptyComponent={<Text style={styles.emptyText}>No items found.</Text>}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefreshBrowse} colors={[COLORS.primary]} tintColor={COLORS.primary} />}
+          renderItem={({ item }) => renderItemCard(item, () => { setSelectedItem(item); setDetailsBackScreen("browse"); setScreen("details"); })}
+          ListEmptyComponent={<EmptyState icon="search-outline" title="No items yet" line="No items yet. Be the first to report one." />}
         />
       </View>
     );
@@ -1146,11 +1250,11 @@ export default function App() {
     const foundCount = myItems.filter((item) => item.type === "FOUND").length;
     const recoveredCount = myItems.filter((item) => item.status === "RECOVERED").length;
     return (
-      <ScrollView style={styles.container} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefreshProfile} colors={["#2563eb"]} tintColor="#2563eb" />}>
-        <TouchableOpacity onPress={() => setScreen("home")} style={styles.backButton}><Text style={styles.backText}>← Home</Text></TouchableOpacity>
-        <Text style={styles.pageTitle}>My Profile 👤</Text>
+      <ScrollView style={styles.container} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefreshProfile} colors={[COLORS.primary]} tintColor={COLORS.primary} />}>
+        <BackLink label="Home" onPress={() => setScreen("home")} />
+        <Text style={styles.pageTitle}>My Profile</Text>
         <View style={styles.profileCard}>
-          <Text style={styles.profileIcon}>👤</Text>
+          <View style={styles.profileIconWrap}><Ionicons name="person" size={32} color={COLORS.primary} /></View>
           <Text style={styles.profileLabel}>Email</Text>
           <Text style={styles.profileEmail}>{user?.email}</Text>
           <Text style={styles.profileHint}>SMSU Campus Lost & Found</Text>
@@ -1160,27 +1264,18 @@ export default function App() {
           <View style={styles.statCard}><Text style={styles.statNumber}>{myItems.length}</Text><Text style={styles.statLabel}>Total</Text></View>
           <View style={styles.statCard}><Text style={styles.statNumber}>{lostCount}</Text><Text style={styles.statLabel}>Lost</Text></View>
           <View style={styles.statCard}><Text style={styles.statNumber}>{foundCount}</Text><Text style={styles.statLabel}>Found</Text></View>
-          <View style={[styles.statCard, styles.statCardGreen]}><Text style={[styles.statNumber, styles.statNumberGreen]}>{recoveredCount}</Text><Text style={styles.statLabel}>Recovered</Text></View>
+          <View style={styles.statCard}><Text style={[styles.statNumber, { color: COLORS.success }]}>{recoveredCount}</Text><Text style={styles.statLabel}>Recovered</Text></View>
         </View>
         <Text style={styles.sectionTitle}>My Reported Items</Text>
-        {myItems.length === 0 ? (<Text style={styles.emptyText}>You haven't reported any items yet.</Text>) : (
+        {myItems.length === 0 ? (<EmptyState icon="person-outline" title="No reports yet" line="You haven't reported any items yet." />) : (
           myItems.map((item) => (
-            <TouchableOpacity key={item.id} style={styles.itemCard} onPress={() => { setSelectedItem(item); setDetailsBackScreen("profile"); setScreen("details"); }}>
-              {item.imageUrl ? <Image source={{ uri: item.imageUrl }} style={styles.cardImage} /> : null}
-              <View style={styles.itemHeader}>
-                <Text style={styles.itemTitle}>{item.title}</Text>
-                <Text style={item.type === "LOST" ? styles.lostText : styles.foundText}>{item.type}</Text>
-              </View>
-              <Text style={styles.categoryTag}>📁 {item.category}</Text>
-              <Text>📍 {item.location}</Text>
-              <Text>📅 {item.dateLost || item.dateFound}</Text>
-              <Text style={item.status === "RECOVERED" ? styles.recoveredText : styles.statusText}>Status: {item.status}</Text>
-              <Text style={styles.tapText}>Tap to edit or delete →</Text>
-            </TouchableOpacity>
+            <View key={item.id}>
+              {renderItemCard(item, () => { setSelectedItem(item); setDetailsBackScreen("profile"); setScreen("details"); })}
+            </View>
           ))
         )}
-        <TouchableOpacity style={styles.secondaryButton} onPress={() => setScreen("privacy")}><Text style={styles.secondaryButtonText}>Privacy Notice</Text></TouchableOpacity>
-        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}><Text style={styles.logoutText}>Logout</Text></TouchableOpacity>
+        <Btn label="Privacy Notice" icon="document-text-outline" variant="secondary" onPress={() => setScreen("privacy")} />
+        <TouchableOpacity onPress={handleLogout} style={styles.logoutTextBtn}><Text style={styles.logoutText}>Logout</Text></TouchableOpacity>
       </ScrollView>
     );
   }
@@ -1190,35 +1285,28 @@ export default function App() {
     if (!isModerator) {
       return (
         <View style={styles.container}>
-          <TouchableOpacity onPress={() => setScreen("home")} style={styles.backButton}><Text style={styles.backText}>← Home</Text></TouchableOpacity>
+          <BackLink label="Home" onPress={() => setScreen("home")} />
           <Text style={styles.pageTitle}>Moderation</Text>
-          <Text style={styles.emptyText}>You are not a moderator.</Text>
+          <EmptyState icon="shield-checkmark-outline" title="Not a moderator" line="You are not a moderator." />
         </View>
       );
     }
     return (
       <View style={styles.container}>
-        <TouchableOpacity onPress={() => setScreen("home")} style={styles.backButton}><Text style={styles.backText}>← Home</Text></TouchableOpacity>
+        <BackLink label="Home" onPress={() => setScreen("home")} />
         <Text style={styles.pageTitle}>Moderation</Text>
         <Text style={styles.matchIntro}>Hide posts that are inappropriate or not related to lost-and-found. Hidden posts leave browse and matching.</Text>
         <FlatList
           data={items}
           keyExtractor={(item) => item.id}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefreshProfile} colors={["#2563eb"]} tintColor="#2563eb" />}
-          renderItem={({ item }) => (
-            <TouchableOpacity style={styles.itemCard} onPress={() => { setSelectedItem(item); setDetailsBackScreen("moderate"); setScreen("details"); }}>
-              <View style={styles.itemHeader}>
-                <Text style={styles.itemTitle}>{item.title}</Text>
-                <Text style={item.type === "LOST" ? styles.lostText : styles.foundText}>{item.type}</Text>
-              </View>
-              <Text style={styles.categoryTag}>📁 {item.category}</Text>
-              <Text>📍 {item.location}</Text>
-              <Text>Reported by {item.userEmail}</Text>
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefreshProfile} colors={[COLORS.primary]} tintColor={COLORS.primary} />}
+          renderItem={({ item }) => renderItemCard(item, () => { setSelectedItem(item); setDetailsBackScreen("moderate"); setScreen("details"); }, (
+            <>
+              <Text style={styles.reportedBy}>Reported by {item.userEmail}</Text>
               {item.hidden ? <Text style={styles.hiddenBanner}>Hidden</Text> : <Text style={styles.statusText}>Visible</Text>}
-              <Text style={styles.tapText}>Tap to hide, unhide, or delete →</Text>
-            </TouchableOpacity>
-          )}
-          ListEmptyComponent={<Text style={styles.emptyText}>No items to review.</Text>}
+            </>
+          ))}
+          ListEmptyComponent={<EmptyState icon="shield-checkmark-outline" title="Nothing to review" line="No items to review." />}
         />
       </View>
     );
@@ -1226,245 +1314,223 @@ export default function App() {
 
   // HOME SCREEN WITH DASHBOARD
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.homeHeader}>
-        <Text style={styles.logo}>🎒</Text>
+    <ScrollView style={styles.homeScroll} contentContainerStyle={{ paddingBottom: 40 }}>
+      <View style={styles.homeNavy}>
+        <View>
+          <Text style={styles.homeHello}>Hello,</Text>
+          <Text style={styles.homeName}>{greetingName}</Text>
+        </View>
         <TouchableOpacity style={styles.notifBell} onPress={() => setScreen("notifications")}>
-          <Text style={styles.bellIcon}>🔔</Text>
+          <Ionicons name="notifications" size={26} color="#fff" />
           {unreadCount > 0 && (<View style={styles.bellBadge}><Text style={styles.bellBadgeText}>{unreadCount > 9 ? "9+" : unreadCount}</Text></View>)}
         </TouchableOpacity>
       </View>
-      <Text style={styles.title}>Campus Lost & Found</Text>
-      <Text style={styles.subtitle}>Welcome!</Text>
-      <Text style={styles.emailText}>{user?.email}</Text>
-
-      <View style={styles.dashboardCard}>
-        <Text style={styles.dashboardTitle}>📊 Quick Stats</Text>
-        <View style={styles.dashboardRow}>
-          <View style={styles.dashboardStat}>
-            <Text style={styles.dashboardNumber}>{items.filter((i) => !i.hidden && i.type === "LOST" && i.status !== "RECOVERED").length}</Text>
-            <Text style={styles.dashboardLabel}>🔍 Lost</Text>
-          </View>
-          <View style={styles.dashboardStat}>
-            <Text style={styles.dashboardNumber}>{items.filter((i) => !i.hidden && i.type === "FOUND" && i.status !== "RECOVERED").length}</Text>
-            <Text style={styles.dashboardLabel}>📦 Found</Text>
-          </View>
-          <View style={styles.dashboardStat}>
-            <Text style={[styles.dashboardNumber, styles.dashboardGreen]}>{items.filter((i) => !i.hidden && i.status === "RECOVERED").length}</Text>
-            <Text style={styles.dashboardLabel}>✅ Recovered</Text>
-          </View>
+      <View style={styles.homeBody}>
+        <View style={styles.statsGrid}>
+          <View style={styles.statMini}><Ionicons name="search" size={18} color={COLORS.danger} /><Text style={styles.statMiniNumber}>{items.filter((i) => !i.hidden && i.type === "LOST" && i.status !== "RECOVERED").length}</Text><Text style={styles.statMiniLabel}>Lost</Text></View>
+          <View style={styles.statMini}><Ionicons name="cube" size={18} color={COLORS.success} /><Text style={styles.statMiniNumber}>{items.filter((i) => !i.hidden && i.type === "FOUND" && i.status !== "RECOVERED").length}</Text><Text style={styles.statMiniLabel}>Found</Text></View>
+          <View style={styles.statMini}><Ionicons name="checkmark-circle" size={18} color={COLORS.success} /><Text style={[styles.statMiniNumber, { color: COLORS.success }]}>{items.filter((i) => !i.hidden && i.status === "RECOVERED").length}</Text><Text style={styles.statMiniLabel}>Recovered</Text></View>
+          <View style={styles.statMini}><Ionicons name="create" size={18} color={COLORS.primary} /><Text style={styles.statMiniNumber}>{items.filter((i) => i.userId === user?.uid).length}</Text><Text style={styles.statMiniLabel}>My Reports</Text></View>
+          <View style={styles.statMini}><Ionicons name="chatbubbles" size={18} color={COLORS.primary} /><Text style={styles.statMiniNumber}>{conversations.length}</Text><Text style={styles.statMiniLabel}>Chats</Text></View>
+          <View style={styles.statMini}><Ionicons name="notifications" size={18} color={unreadCount > 0 ? COLORS.danger : COLORS.muted} /><Text style={[styles.statMiniNumber, unreadCount > 0 ? { color: COLORS.danger } : null]}>{unreadCount}</Text><Text style={styles.statMiniLabel}>Unread</Text></View>
         </View>
-        <View style={styles.dashboardDivider} />
-        <View style={styles.dashboardRow}>
-          <View style={styles.dashboardStat}>
-            <Text style={styles.dashboardNumber}>{items.filter((i) => i.userId === user?.uid).length}</Text>
-            <Text style={styles.dashboardLabel}>📝 My Reports</Text>
-          </View>
-          <View style={styles.dashboardStat}>
-            <Text style={styles.dashboardNumber}>{conversations.length}</Text>
-            <Text style={styles.dashboardLabel}>💬 Chats</Text>
-          </View>
-          <View style={styles.dashboardStat}>
-            <Text style={[styles.dashboardNumber, unreadCount > 0 ? styles.dashboardRed : {}]}>{unreadCount}</Text>
-            <Text style={styles.dashboardLabel}>🔔 Unread</Text>
-          </View>
+        <View style={styles.tileGrid}>
+          <TouchableOpacity style={styles.tile} onPress={() => setScreen("lost")}><Ionicons name="search" size={28} color={COLORS.primary} /><Text style={styles.tileLabel}>Report Lost</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.tile} onPress={() => setScreen("found")}><Ionicons name="cube" size={28} color={COLORS.primary} /><Text style={styles.tileLabel}>Report Found</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.tile} onPress={calculateMatches}><Ionicons name="git-compare" size={28} color={COLORS.primary} /><Text style={styles.tileLabel}>Matches</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.tile} onPress={openBrowseItems}><Ionicons name="search" size={28} color={COLORS.primary} /><Text style={styles.tileLabel}>Browse</Text></TouchableOpacity>
         </View>
+        <TouchableOpacity style={styles.navRow} onPress={async () => { setLoading(true); await loadItems(); await loadConversations(); setLoading(false); setScreen("conversations"); }}>
+          <Ionicons name="chatbubbles" size={22} color={COLORS.primary} /><Text style={styles.navRowText}>Messages</Text><Ionicons name="chevron-forward" size={18} color={COLORS.muted} />
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.navRow} onPress={async () => { await loadItems(); setScreen("profile"); }}>
+          <Ionicons name="person" size={22} color={COLORS.primary} /><Text style={styles.navRowText}>Profile</Text><Ionicons name="chevron-forward" size={18} color={COLORS.muted} />
+        </TouchableOpacity>
+        {isModerator ? (
+          <TouchableOpacity style={styles.navRow} onPress={async () => { await loadItems(); setScreen("moderate"); }}>
+            <Ionicons name="shield-checkmark" size={22} color={COLORS.primary} /><Text style={styles.navRowText}>Moderation</Text><Ionicons name="chevron-forward" size={18} color={COLORS.muted} />
+          </TouchableOpacity>
+        ) : null}
+        <TouchableOpacity onPress={handleLogout} style={styles.logoutTextBtn}><Text style={styles.logoutText}>Logout</Text></TouchableOpacity>
       </View>
-
-      <TouchableOpacity style={styles.primaryButton} onPress={() => setScreen("lost")}><Text style={styles.buttonText}>🔍 Report Lost Item</Text></TouchableOpacity>
-      <TouchableOpacity style={styles.primaryButton} onPress={() => setScreen("found")}><Text style={styles.buttonText}>📦 Report Found Item</Text></TouchableOpacity>
-      <TouchableOpacity style={styles.secondaryButton} onPress={calculateMatches}><Text style={styles.secondaryButtonText}>🔔 Possible Matches</Text></TouchableOpacity>
-      <TouchableOpacity style={styles.secondaryButton} onPress={openBrowseItems}><Text style={styles.secondaryButtonText}>🔎 Browse Items</Text></TouchableOpacity>
-      <TouchableOpacity style={styles.secondaryButton} onPress={async () => { setLoading(true); await loadItems(); await loadConversations(); setLoading(false); setScreen("conversations"); }}><Text style={styles.secondaryButtonText}>💬 My Messages</Text></TouchableOpacity>
-      <TouchableOpacity style={styles.secondaryButton} onPress={async () => { await loadItems(); setScreen("profile"); }}><Text style={styles.secondaryButtonText}>👤 My Profile</Text></TouchableOpacity>
-      {isModerator ? (
-        <TouchableOpacity style={styles.secondaryButton} onPress={async () => { await loadItems(); setScreen("moderate"); }}><Text style={styles.secondaryButtonText}>🛡️ Moderation</Text></TouchableOpacity>
-      ) : null}
-      <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}><Text style={styles.logoutText}>Logout</Text></TouchableOpacity>
-      <Text style={styles.firebaseText}>Firebase Connected ✅</Text>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f5f7fb", paddingHorizontal: 20, paddingTop: 55, paddingBottom: 20 },
-  authContainer: { flexGrow: 1, justifyContent: "center", padding: 25, backgroundColor: "#f5f7fb" },
-  logo: { fontSize: 60, textAlign: "center", marginBottom: 10 },
-  title: { fontSize: 30, fontWeight: "bold", textAlign: "center", marginBottom: 8 },
-  subtitle: { fontSize: 18, textAlign: "center", color: "#666", marginBottom: 10 },
-  emailText: { textAlign: "center", color: "#555", marginBottom: 25 },
-  campusHint: { textAlign: "center", color: "#2563eb", marginBottom: 16, fontWeight: "600" },
-  privacyCard: { backgroundColor: "#fff", borderRadius: 12, padding: 18, marginBottom: 20 },
-  privacyBody: { fontSize: 16, color: "#333", lineHeight: 24 },
-  privacyCheckRow: { flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 10 },
-  checkbox: { width: 24, height: 24, borderWidth: 2, borderColor: "#2563eb", borderRadius: 6, alignItems: "center", justifyContent: "center" },
-  checkboxChecked: { backgroundColor: "#2563eb" },
-  checkboxMark: { color: "#fff", fontWeight: "bold" },
-  privacyCheckText: { flex: 1, color: "#333", fontSize: 15 },
-  hiddenBanner: { color: "#b45309", fontWeight: "bold", marginTop: 8 },
-  pageTitle: { fontSize: 28, fontWeight: "bold", marginBottom: 20 },
-  sectionTitle: { fontSize: 21, fontWeight: "bold", marginBottom: 12 },
-  fieldLabel: { fontSize: 15, fontWeight: "600", color: "#444", marginBottom: 6, marginTop: 8 },
-  input: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#ddd", borderRadius: 10, padding: 14, marginBottom: 12, fontSize: 16 },
+  container: { flex: 1, backgroundColor: COLORS.background, paddingHorizontal: 20, paddingTop: 55, paddingBottom: 24 },
+  homeScroll: { flex: 1, backgroundColor: COLORS.background },
+  homeNavy: { backgroundColor: COLORS.primary, paddingTop: 62, paddingHorizontal: 20, paddingBottom: 28, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
+  homeHello: { color: "rgba(255,255,255,0.8)", fontSize: 15 },
+  homeName: { color: "#fff", fontSize: 26, fontWeight: "bold", marginTop: 4 },
+  homeBody: { paddingHorizontal: 20, paddingTop: 20 },
+  statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 20 },
+  statMini: { width: "31%", backgroundColor: COLORS.card, borderRadius: 16, padding: 14, alignItems: "flex-start", shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  statMiniNumber: { fontSize: 22, fontWeight: "bold", color: COLORS.text, marginTop: 8 },
+  statMiniLabel: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
+  tileGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginBottom: 16 },
+  tile: { width: "47.5%", backgroundColor: COLORS.card, borderRadius: 16, padding: 20, minHeight: 120, justifyContent: "space-between", shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  tileLabel: { fontSize: 16, fontWeight: "600", color: COLORS.text, marginTop: 16 },
+  navRow: { flexDirection: "row", alignItems: "center", backgroundColor: COLORS.card, borderRadius: 16, padding: 16, marginBottom: 10, gap: 12, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  navRowText: { flex: 1, fontSize: 16, fontWeight: "600", color: COLORS.text },
+  logoutTextBtn: { alignItems: "center", paddingVertical: 18, marginTop: 8 },
+  logoutText: { color: COLORS.muted, fontSize: 15, fontWeight: "600" },
+  notifBell: { position: "relative", padding: 8 },
+  bellBadge: { position: "absolute", top: 2, right: 2, backgroundColor: COLORS.danger, borderRadius: 10, minWidth: 18, height: 18, alignItems: "center", justifyContent: "center" },
+  bellBadgeText: { color: "#fff", fontSize: 11, fontWeight: "bold" },
+  authShell: { flex: 1, backgroundColor: COLORS.background },
+  authHeader: { backgroundColor: COLORS.primary, paddingTop: 72, paddingBottom: 56, alignItems: "center" },
+  authBrand: { color: "#fff", fontSize: 26, fontWeight: "bold", marginTop: 12 },
+  authCampus: { color: "rgba(255,255,255,0.85)", fontSize: 15, marginTop: 6 },
+  authScroll: { paddingHorizontal: 20, paddingBottom: 40 },
+  authCard: { backgroundColor: COLORS.card, borderRadius: 16, padding: 20, marginTop: -36, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  subtitle: { fontSize: 18, fontWeight: "600", color: COLORS.text, textAlign: "center", marginBottom: 8 },
+  campusHint: { textAlign: "center", color: COLORS.muted, marginBottom: 18, fontSize: 15 },
+  pageTitle: { fontSize: 26, fontWeight: "bold", color: COLORS.text, marginBottom: 18 },
+  sectionTitle: { fontSize: 18, fontWeight: "600", color: COLORS.text, marginBottom: 12, marginTop: 8 },
+  fieldLabel: { fontSize: 15, fontWeight: "600", color: COLORS.text, marginBottom: 6, marginTop: 10 },
+  input: { backgroundColor: COLORS.card, borderRadius: 14, padding: 14, marginBottom: 12, fontSize: 15, color: COLORS.text, shadowColor: "#000", shadowOpacity: 0.04, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   textArea: { height: 110, textAlignVertical: "top" },
-  pickerButton: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#ddd", borderRadius: 10, padding: 14, marginBottom: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  pickerText: { fontSize: 16, color: "#222" },
-  pickerPlaceholder: { fontSize: 16, color: "#999" },
-  pickerArrow: { fontSize: 14, color: "#666" },
-  datePickerDone: { alignSelf: "flex-end", backgroundColor: "#2563eb", paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8, marginBottom: 12 },
+  inputIconWrap: { flexDirection: "row", alignItems: "center", backgroundColor: COLORS.card, borderRadius: 14, paddingHorizontal: 12, marginBottom: 12, gap: 8 },
+  inputFlex: { flex: 1, paddingVertical: 14, fontSize: 15, color: COLORS.text },
+  pickerButton: { backgroundColor: COLORS.card, borderRadius: 14, padding: 14, marginBottom: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  pickerLeft: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1 },
+  pickerText: { fontSize: 15, color: COLORS.text },
+  pickerPlaceholder: { fontSize: 15, color: COLORS.muted },
+  datePickerDone: { alignSelf: "flex-end", backgroundColor: COLORS.primary, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 14, marginBottom: 12 },
   datePickerDoneText: { color: "#fff", fontWeight: "bold" },
   modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
-  modalContent: { backgroundColor: "#fff", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: "70%" },
-  modalTitle: { fontSize: 20, fontWeight: "bold", textAlign: "center", marginBottom: 15 },
+  modalContent: { backgroundColor: COLORS.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: "70%" },
+  modalTitle: { fontSize: 18, fontWeight: "600", textAlign: "center", marginBottom: 15, color: COLORS.text },
   categoryList: { maxHeight: 350 },
-  categoryOption: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: 1, borderBottomColor: "#eee" },
-  categorySelected: { backgroundColor: "#eff6ff" },
-  categoryOptionText: { fontSize: 16, color: "#333" },
-  categorySelectedText: { color: "#2563eb", fontWeight: "bold" },
-  checkMark: { color: "#2563eb", fontSize: 18, fontWeight: "bold" },
-  modalCloseButton: { backgroundColor: "#f3f4f6", padding: 16, borderRadius: 10, alignItems: "center", marginTop: 15 },
-  modalCloseText: { color: "#666", fontSize: 16, fontWeight: "bold" },
-  primaryButton: { backgroundColor: "#2563eb", padding: 16, borderRadius: 10, alignItems: "center", marginBottom: 14 },
+  categoryOption: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16 },
+  categorySelected: { backgroundColor: "#EEF2FF" },
+  categoryOptionText: { fontSize: 15, color: COLORS.text },
+  categorySelectedText: { color: COLORS.primary, fontWeight: "bold" },
+  modalCloseButton: { backgroundColor: COLORS.background, padding: 16, borderRadius: 14, alignItems: "center", marginTop: 15 },
+  modalCloseText: { color: COLORS.muted, fontSize: 16, fontWeight: "bold" },
+  btn: { height: 52, borderRadius: 14, alignItems: "center", justifyContent: "center", marginBottom: 12 },
+  btnPrimary: { backgroundColor: COLORS.primary },
+  btnSecondary: { backgroundColor: COLORS.card, borderWidth: 1.5, borderColor: COLORS.primary },
+  btnDanger: { backgroundColor: "#FEE2E2" },
+  btnSuccess: { backgroundColor: COLORS.success },
+  btnEdit: { backgroundColor: "#EEF2FF" },
+  btnInner: { flexDirection: "row", alignItems: "center", gap: 8 },
   buttonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
-  secondaryButton: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#2563eb", padding: 16, borderRadius: 10, alignItems: "center", marginBottom: 14 },
-  secondaryButtonText: { color: "#2563eb", fontSize: 16, fontWeight: "bold" },
-  editButton: { backgroundColor: "#fef3c7", borderWidth: 1, borderColor: "#f59e0b", padding: 16, borderRadius: 10, alignItems: "center", marginBottom: 14 },
-  editButtonText: { color: "#b45309", fontSize: 16, fontWeight: "bold" },
-  deleteButton: { backgroundColor: "#fee2e2", borderWidth: 1, borderColor: "#dc2626", padding: 16, borderRadius: 10, alignItems: "center", marginBottom: 14 },
-  deleteButtonText: { color: "#dc2626", fontSize: 16, fontWeight: "bold" },
-  logoutButton: { backgroundColor: "#fee2e2", padding: 16, borderRadius: 10, alignItems: "center", marginTop: 10, marginBottom: 20 },
-  logoutText: { color: "#dc2626", fontSize: 16, fontWeight: "bold" },
-  linkButton: { alignItems: "center", marginTop: 10 },
-  linkText: { color: "#2563eb", fontSize: 15 },
-  forgotButton: { alignItems: "center", marginTop: 15 },
-  forgotText: { color: "#dc2626", fontSize: 15, fontWeight: "600" },
-  backButton: { alignSelf: "flex-start", paddingVertical: 10, paddingHorizontal: 8, marginTop: 0, marginBottom: 15 },
-  backText: { color: "#2563eb", fontSize: 20, fontWeight: "bold" },
-  badge: { alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, marginBottom: 15 },
-  lostBadge: { backgroundColor: "#fee2e2" },
-  foundBadge: { backgroundColor: "#dcfce7" },
-  badgeText: { fontWeight: "bold" },
-  categoryTag: { color: "#555", marginBottom: 4 },
-  detailImage: { width: "100%", height: 240, borderRadius: 14, marginBottom: 15, backgroundColor: "#e5e7eb" },
-  formImage: { width: "100%", height: 200, borderRadius: 12, marginBottom: 12, backgroundColor: "#e5e7eb" },
-  cardImage: { width: "100%", height: 180, borderRadius: 10, marginBottom: 12, backgroundColor: "#e5e7eb" },
-  photoButton: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#2563eb", padding: 14, borderRadius: 10, alignItems: "center", marginBottom: 14 },
-  photoButtonText: { color: "#2563eb", fontWeight: "bold" },
-  detailCard: { backgroundColor: "#fff", borderRadius: 12, padding: 18, marginBottom: 20 },
-  detailLabel: { fontSize: 14, color: "#777", marginTop: 12, marginBottom: 4, fontWeight: "bold" },
-  detailValue: { fontSize: 17, color: "#222" },
-  filterRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
-  filterButton: { flex: 1, backgroundColor: "#fff", borderWidth: 1, borderColor: "#ddd", padding: 10, borderRadius: 8, alignItems: "center" },
-  activeFilter: { backgroundColor: "#dbeafe", borderColor: "#2563eb" },
-  filterText: { color: "#666" },
-  activeFilterText: { color: "#2563eb", fontWeight: "bold" },
-  clearButton: { alignItems: "center", padding: 8, marginBottom: 8 },
-  clearText: { color: "#2563eb", fontWeight: "bold" },
-  sortLabel: { fontSize: 14, fontWeight: "bold", color: "#444", marginBottom: 8 },
-  sortRow: { flexDirection: "row", gap: 6, marginBottom: 12 },
-  sortButton: { flex: 1, backgroundColor: "#fff", borderWidth: 1, borderColor: "#ddd", padding: 8, borderRadius: 8, alignItems: "center" },
-  activeSortButton: { backgroundColor: "#dbeafe", borderColor: "#2563eb" },
-  sortText: { color: "#666", fontSize: 12 },
-  activeSortText: { color: "#2563eb", fontWeight: "bold", fontSize: 12 },
-  resultText: { color: "#666", marginBottom: 10 },
-  itemCard: { backgroundColor: "#fff", padding: 16, borderRadius: 12, marginBottom: 12, borderWidth: 1, borderColor: "#e5e7eb" },
-  itemHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
-  itemTitle: { fontSize: 19, fontWeight: "bold", flex: 1 },
-  lostText: { color: "#dc2626", fontWeight: "bold" },
-  foundText: { color: "#16a34a", fontWeight: "bold" },
-  description: { color: "#555", marginVertical: 8 },
-  tapText: { color: "#2563eb", marginTop: 10, fontWeight: "bold" },
-  emptyText: { textAlign: "center", color: "#777", fontSize: 16, marginTop: 20 },
-  ownerNotice: { backgroundColor: "#e5e7eb", padding: 16, borderRadius: 10, alignItems: "center", marginBottom: 14 },
-  ownerNoticeText: { color: "#555", fontWeight: "bold" },
-  recoveredButton: { backgroundColor: "#16a34a", padding: 16, borderRadius: 10, alignItems: "center", marginBottom: 14 },
-  recoveredButtonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
-  recoveredNotice: { backgroundColor: "#dcfce7", padding: 16, borderRadius: 10, alignItems: "center", marginBottom: 14 },
+  secondaryButtonText: { color: COLORS.primary, fontSize: 16, fontWeight: "bold" },
+  deleteButtonText: { color: COLORS.danger, fontSize: 16, fontWeight: "bold" },
+  editButtonText: { color: COLORS.primary, fontSize: 16, fontWeight: "bold" },
+  privacyCard: { backgroundColor: COLORS.card, borderRadius: 16, padding: 16, marginBottom: 20, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  privacyBody: { fontSize: 15, color: COLORS.text, lineHeight: 24 },
+  privacyCheckRow: { flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 10 },
+  checkbox: { width: 24, height: 24, borderWidth: 2, borderColor: COLORS.primary, borderRadius: 6, alignItems: "center", justifyContent: "center" },
+  checkboxChecked: { backgroundColor: COLORS.primary },
+  privacyCheckText: { flex: 1, color: COLORS.text, fontSize: 15 },
+  hiddenBanner: { color: "#B45309", fontWeight: "bold", marginTop: 8 },
+  linkButton: { alignItems: "center", marginTop: 8, marginBottom: 8 },
+  linkText: { color: COLORS.primary, fontSize: 15, fontWeight: "600" },
+  forgotButton: { alignItems: "center", marginTop: 8 },
+  forgotText: { color: COLORS.danger, fontSize: 15, fontWeight: "600" },
+  backButton: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", paddingVertical: 8, marginBottom: 8, gap: 2 },
+  backText: { color: COLORS.primary, fontSize: 16, fontWeight: "600" },
+  typePill: { alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+  lostPill: { backgroundColor: "#FEE2E2" },
+  foundPill: { backgroundColor: "#DCFCE7" },
+  typePillText: { fontWeight: "bold", fontSize: 12 },
+  lostPillText: { color: COLORS.danger },
+  foundPillText: { color: COLORS.success },
+  cardImage: { width: "100%", height: 160, backgroundColor: "#E2E8F0" },
+  detailImage: { width: "100%", height: 240, borderRadius: 16, marginBottom: 16, backgroundColor: "#E2E8F0" },
+  photoPlaceholder: { width: "100%", height: 160, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
+  detailPlaceholder: { height: 200, borderRadius: 16, marginBottom: 16 },
+  itemCard: { backgroundColor: COLORS.card, borderRadius: 16, marginBottom: 14, overflow: "hidden", shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  itemBody: { padding: 16 },
+  itemHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 8 },
+  itemTitle: { fontSize: 18, fontWeight: "600", color: COLORS.text, flex: 1 },
+  infoRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
+  infoRowText: { fontSize: 15, color: COLORS.text, flex: 1 },
+  statusPill: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: COLORS.background, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, marginTop: 6 },
+  statusPillOk: { backgroundColor: "#DCFCE7" },
+  statusPillText: { fontSize: 13, color: COLORS.muted, fontWeight: "600" },
+  recoveredText: { color: COLORS.success, fontWeight: "bold" },
+  statusText: { color: COLORS.muted, marginTop: 6, fontSize: 15 },
+  emptyState: { alignItems: "center", padding: 40 },
+  emptyStateTitle: { fontSize: 18, fontWeight: "600", color: COLORS.text, marginTop: 12, marginBottom: 6 },
+  emptyStateLine: { color: COLORS.muted, textAlign: "center", fontSize: 15, lineHeight: 22 },
+  detailTitleRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 10, marginBottom: 8 },
+  detailCard: { backgroundColor: COLORS.card, borderRadius: 16, padding: 16, marginBottom: 20, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  detailInfoRow: { flexDirection: "row", alignItems: "flex-start", gap: 12, marginBottom: 14 },
+  detailLabel: { fontSize: 13, color: COLORS.muted, marginBottom: 2, fontWeight: "600" },
+  detailValue: { fontSize: 15, color: COLORS.text },
+  ownerNotice: { backgroundColor: "#EEF2FF", padding: 16, borderRadius: 14, alignItems: "center", marginBottom: 14 },
+  ownerNoticeText: { color: COLORS.primary, fontWeight: "600" },
+  recoveredNotice: { backgroundColor: "#DCFCE7", padding: 16, borderRadius: 14, alignItems: "center", marginBottom: 14, flexDirection: "row", justifyContent: "center", gap: 8 },
   recoveredNoticeText: { color: "#166534", fontWeight: "bold" },
-  recoveredText: { color: "#16a34a", fontWeight: "bold", marginTop: 5 },
-  statusText: { color: "#666", marginTop: 5 },
-  matchReasonTitle: { fontSize: 15, fontWeight: "bold", marginBottom: 6, color: "#444" },
-  reasonBox: { backgroundColor: "#f8fafc", borderRadius: 10, padding: 12, marginBottom: 15 },
-  reasonText: { fontSize: 14, marginBottom: 4, color: "#555" },
-  matchIntro: { color: "#666", lineHeight: 22, marginBottom: 15 },
-  matchCard: { backgroundColor: "#fff", borderRadius: 14, padding: 18, marginBottom: 15, borderWidth: 1, borderColor: "#dbeafe" },
-  matchScoreCircle: { alignSelf: "center", width: 75, height: 75, borderRadius: 38, backgroundColor: "#dbeafe", alignItems: "center", justifyContent: "center", marginBottom: 8 },
-  matchScore: { fontSize: 22, fontWeight: "bold", color: "#2563eb" },
-  matchLabel: { textAlign: "center", fontSize: 17, fontWeight: "bold", color: "#2563eb", marginBottom: 15 },
-  matchSectionTitle: { fontSize: 15, fontWeight: "bold", color: "#666", marginBottom: 5 },
-  matchItemTitle: { fontSize: 19, fontWeight: "bold", marginBottom: 7 },
-  matchInfo: { color: "#555", marginBottom: 4 },
-  matchDivider: { height: 1, backgroundColor: "#e5e7eb", marginVertical: 15 },
-  matchButton: { backgroundColor: "#2563eb", padding: 14, borderRadius: 10, alignItems: "center", marginTop: 15 },
-  noMatchCard: { backgroundColor: "#fff", borderRadius: 14, padding: 25, alignItems: "center" },
-  noMatchTitle: { fontSize: 19, fontWeight: "bold", marginBottom: 8 },
-  noMatchText: { textAlign: "center", color: "#666", lineHeight: 22 },
-  messageContainer: { flex: 1, backgroundColor: "#f5f7fb", paddingHorizontal: 20, paddingTop: 55 },
-  messageItemHeader: { backgroundColor: "#fff", padding: 14, borderRadius: 10, marginBottom: 12 },
-  messageItemTitle: { fontSize: 18, fontWeight: "bold" },
-  messageItemSubtitle: { color: "#666", marginTop: 4 },
+  matchIntro: { color: COLORS.muted, lineHeight: 22, marginBottom: 18, fontSize: 15 },
+  matchCard: { backgroundColor: COLORS.card, borderRadius: 16, padding: 16, marginBottom: 16, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  matchScoreCircle: { alignSelf: "center", width: 76, height: 76, borderRadius: 38, alignItems: "center", justifyContent: "center", marginBottom: 8, borderWidth: 3 },
+  matchScore: { fontSize: 20, fontWeight: "bold" },
+  matchLabel: { textAlign: "center", fontSize: 16, fontWeight: "600", marginBottom: 14 },
+  matchReasonTitle: { fontSize: 15, fontWeight: "600", marginBottom: 8, color: COLORS.text },
+  reasonBox: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 },
+  reasonChip: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: COLORS.background, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20 },
+  reasonText: { fontSize: 13, color: COLORS.text },
+  matchPair: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 },
+  matchMini: { flex: 1, backgroundColor: COLORS.background, borderRadius: 14, padding: 12 },
+  matchItemTitle: { fontSize: 15, fontWeight: "600", color: COLORS.text, marginVertical: 8 },
+  messageContainer: { flex: 1, backgroundColor: COLORS.background, paddingHorizontal: 20, paddingTop: 55 },
+  messageItemHeader: { backgroundColor: COLORS.card, padding: 14, borderRadius: 16, marginBottom: 12 },
+  messageItemTitle: { fontSize: 18, fontWeight: "600", color: COLORS.text },
+  messageItemSubtitle: { color: COLORS.muted, marginTop: 4, fontSize: 15 },
   messageList: { flex: 1 },
-  messageBubble: { maxWidth: "80%", padding: 12, borderRadius: 14, marginBottom: 8 },
-  myMessage: { alignSelf: "flex-end", backgroundColor: "#2563eb" },
-  theirMessage: { alignSelf: "flex-start", backgroundColor: "#fff", borderWidth: 1, borderColor: "#e5e7eb" },
-  myMessageText: { color: "#fff", fontSize: 16 },
-  theirMessageText: { color: "#222", fontSize: 16 },
+  messageBubble: { maxWidth: "80%", padding: 12, borderRadius: 18, marginBottom: 8 },
+  myMessage: { alignSelf: "flex-end", backgroundColor: COLORS.primary },
+  theirMessage: { alignSelf: "flex-start", backgroundColor: COLORS.card },
+  myMessageText: { color: "#fff", fontSize: 15 },
+  theirMessageText: { color: COLORS.text, fontSize: 15 },
   messageTime: { fontSize: 11, marginTop: 4 },
   myMessageTime: { color: "rgba(255,255,255,0.7)", textAlign: "right" },
-  theirMessageTime: { color: "#999" },
+  theirMessageTime: { color: COLORS.muted },
   messageInputRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingTop: 10, paddingBottom: 20 },
-  messageInput: { flex: 1, backgroundColor: "#fff", borderWidth: 1, borderColor: "#ddd", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, maxHeight: 100, fontSize: 16 },
-  sendButton: { width: 50, height: 50, borderRadius: 25, backgroundColor: "#2563eb", alignItems: "center", justifyContent: "center" },
-  sendButtonText: { color: "#fff", fontSize: 22, fontWeight: "bold" },
-  profileCard: { backgroundColor: "#fff", borderRadius: 15, padding: 25, alignItems: "center", marginBottom: 25 },
-  profileIcon: { fontSize: 55, marginBottom: 10 },
-  profileLabel: { color: "#777", fontSize: 14 },
-  profileEmail: { fontSize: 17, fontWeight: "bold", marginTop: 5 },
-  profileHint: { color: "#777", fontSize: 13, marginTop: 8 },
-  statsRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 25 },
-  statCard: { flex: 1, minWidth: "22%", backgroundColor: "#fff", padding: 15, borderRadius: 12, alignItems: "center" },
-  statCardGreen: { backgroundColor: "#dcfce7" },
-  statNumber: { fontSize: 24, fontWeight: "bold", color: "#2563eb" },
-  statNumberGreen: { color: "#16a34a" },
-  statLabel: { color: "#666", marginTop: 4, fontSize: 12 },
-  firebaseText: { textAlign: "center", color: "#16a34a", marginTop: 15, marginBottom: 30, fontWeight: "bold" },
-  homeHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 },
-  notifBell: { position: "relative", padding: 10 },
-  bellIcon: { fontSize: 28 },
-  bellBadge: { position: "absolute", top: 5, right: 5, backgroundColor: "#dc2626", borderRadius: 10, minWidth: 20, height: 20, alignItems: "center", justifyContent: "center" },
-  bellBadgeText: { color: "#fff", fontSize: 12, fontWeight: "bold" },
-  notifHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 15 },
-  markAllRead: { color: "#2563eb", fontWeight: "bold" },
-  notifCard: { flexDirection: "row", backgroundColor: "#fff", padding: 15, borderRadius: 12, marginBottom: 10, borderWidth: 1, borderColor: "#e5e7eb" },
-  notifUnread: { backgroundColor: "#eff6ff", borderColor: "#bfdbfe" },
-  notifIconContainer: { width: 45, height: 45, borderRadius: 23, backgroundColor: "#f3f4f6", alignItems: "center", justifyContent: "center", marginRight: 12 },
-  notifIcon: { fontSize: 22 },
+  messageInput: { flex: 1, backgroundColor: COLORS.card, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12, maxHeight: 100, fontSize: 15, color: COLORS.text },
+  sendButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.primary, alignItems: "center", justifyContent: "center" },
+  profileCard: { backgroundColor: COLORS.card, borderRadius: 16, padding: 24, alignItems: "center", marginBottom: 24, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  profileIconWrap: { width: 64, height: 64, borderRadius: 32, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center", marginBottom: 12 },
+  profileLabel: { color: COLORS.muted, fontSize: 14 },
+  profileEmail: { fontSize: 17, fontWeight: "bold", marginTop: 5, color: COLORS.text },
+  profileHint: { color: COLORS.muted, fontSize: 13, marginTop: 8 },
+  statsRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 24 },
+  statCard: { flex: 1, minWidth: "22%", backgroundColor: COLORS.card, padding: 14, borderRadius: 16, alignItems: "center", shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  statNumber: { fontSize: 22, fontWeight: "bold", color: COLORS.primary },
+  statLabel: { color: COLORS.muted, marginTop: 4, fontSize: 12 },
+  notifHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
+  markAllRead: { color: COLORS.primary, fontWeight: "bold" },
+  notifCard: { flexDirection: "row", backgroundColor: COLORS.card, padding: 16, borderRadius: 16, marginBottom: 10, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  notifUnread: { backgroundColor: "#FFF8E1" },
+  notifIconContainer: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", marginRight: 12 },
   notifContent: { flex: 1, position: "relative" },
-  notifTitle: { fontSize: 16, fontWeight: "bold", marginBottom: 4 },
-  notifMessage: { color: "#666", fontSize: 14 },
-  unreadDot: { position: "absolute", top: 5, right: 5, width: 10, height: 10, borderRadius: 5, backgroundColor: "#2563eb" },
-  emptyNotif: { alignItems: "center", padding: 40 },
-  emptyNotifIcon: { fontSize: 50, marginBottom: 15 },
-  emptyNotifTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 8 },
-  emptyNotifText: { color: "#666", textAlign: "center", lineHeight: 22 },
-  convoCard: { flexDirection: "row", backgroundColor: "#fff", padding: 15, borderRadius: 12, marginBottom: 10, borderWidth: 1, borderColor: "#e5e7eb", alignItems: "center" },
-  convoIcon: { width: 50, height: 50, borderRadius: 25, backgroundColor: "#dbeafe", alignItems: "center", justifyContent: "center", marginRight: 12 },
-  convoIconText: { fontSize: 24 },
+  notifTitle: { fontSize: 16, fontWeight: "600", marginBottom: 4, color: COLORS.text },
+  notifMessage: { color: COLORS.muted, fontSize: 14 },
+  unreadDot: { position: "absolute", top: 4, right: 0, width: 10, height: 10, borderRadius: 5, backgroundColor: COLORS.accent },
+  convoCard: { flexDirection: "row", backgroundColor: COLORS.card, padding: 16, borderRadius: 16, marginBottom: 10, alignItems: "center", shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  convoIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center", marginRight: 12 },
   convoContent: { flex: 1 },
-  convoTitle: { fontSize: 16, fontWeight: "bold", marginBottom: 4 },
-  convoLastMessage: { color: "#666", fontSize: 14 },
-  convoTime: { color: "#999", fontSize: 12 },
-  emptyConvo: { alignItems: "center", padding: 40 },
-  emptyConvoIcon: { fontSize: 50, marginBottom: 15 },
-  emptyConvoTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 8 },
-  emptyConvoText: { color: "#666", textAlign: "center", lineHeight: 22 },
-  dashboardCard: { backgroundColor: "#fff", borderRadius: 16, padding: 20, marginBottom: 20, borderWidth: 1, borderColor: "#e5e7eb" },
-  dashboardTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 15, textAlign: "center" },
-  dashboardRow: { flexDirection: "row", justifyContent: "space-around" },
-  dashboardStat: { alignItems: "center", flex: 1 },
-  dashboardNumber: { fontSize: 28, fontWeight: "bold", color: "#2563eb" },
-  dashboardGreen: { color: "#16a34a" },
-  dashboardRed: { color: "#dc2626" },
-  dashboardLabel: { fontSize: 12, color: "#666", marginTop: 4, textAlign: "center" },
-  dashboardDivider: { height: 1, backgroundColor: "#e5e7eb", marginVertical: 15 },
+  convoTitle: { fontSize: 16, fontWeight: "600", marginBottom: 4, color: COLORS.text },
+  convoLastMessage: { color: COLORS.muted, fontSize: 14 },
+  convoTime: { color: COLORS.muted, fontSize: 12 },
+  segment: { flexDirection: "row", backgroundColor: COLORS.card, borderRadius: 14, padding: 4, marginBottom: 12 },
+  segmentBtn: { flex: 1, paddingVertical: 10, alignItems: "center", borderRadius: 12 },
+  segmentBtnOn: { backgroundColor: COLORS.primary },
+  segmentText: { color: COLORS.muted, fontWeight: "600", fontSize: 14 },
+  segmentTextOn: { color: "#fff", fontWeight: "bold", fontSize: 14 },
+  clearButton: { alignItems: "center", padding: 8, marginBottom: 8 },
+  clearText: { color: COLORS.primary, fontWeight: "bold" },
+  sortLabel: { fontSize: 15, fontWeight: "600", color: COLORS.text, marginBottom: 8 },
+  sortRow: { flexDirection: "row", gap: 8, marginBottom: 14, flexWrap: "wrap" },
+  chip: { backgroundColor: COLORS.card, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 },
+  chipOn: { backgroundColor: COLORS.primary },
+  chipText: { color: COLORS.muted, fontSize: 13, fontWeight: "600" },
+  chipTextOn: { color: "#fff", fontSize: 13, fontWeight: "bold" },
+  resultText: { color: COLORS.muted, marginBottom: 10, fontSize: 15 },
+  reportedBy: { color: COLORS.muted, fontSize: 13, marginTop: 8 },
 });
