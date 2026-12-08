@@ -44,8 +44,43 @@ import {
 import { auth, db, storage } from "./firebaseConfig";
 import * as ImagePicker from "expo-image-picker";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import NativeDateTimePicker from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
+
+// ---- Web support (npx expo start --web) ----
+// react-native-web has no Alert dialogs and no native date picker, so the web build
+// uses the browser's alert/confirm and an HTML date input. iOS/Android are unchanged.
+if (Platform.OS === "web") {
+  const w = globalThis as any;
+  (Alert as any).alert = (title: string, message?: string, buttons?: { text?: string; style?: string; onPress?: () => void }[]) => {
+    const text = message ? `${title}\n\n${message}` : title;
+    const actions = (buttons || []).filter((b) => b.style !== "cancel");
+    if (actions.length === 0) { w.alert(text); return; }
+    const gallery = actions.find((b) => (b.text || "").includes("Gallery"));
+    if (gallery) { gallery.onPress?.(); return; } // photo choice: the browser opens a file picker
+    const choice = actions[actions.length - 1];
+    if ((buttons || []).length === 1) { w.alert(text); choice.onPress?.(); return; }
+    if (w.confirm(text)) choice.onPress?.();
+  };
+}
+
+type DatePickerProps = { value: Date; maximumDate?: Date; onChange?: (event: any, date?: Date) => void; [key: string]: any };
+const DateTimePicker = (props: DatePickerProps) => {
+  if (Platform.OS !== "web") return <NativeDateTimePicker {...props} />;
+  const toIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return React.createElement("input", {
+    type: "date",
+    defaultValue: toIso(props.value || new Date()),
+    max: props.maximumDate ? toIso(props.maximumDate) : undefined,
+    style: { fontSize: 16, padding: 10, marginBottom: 12, borderRadius: 10, border: "1px solid #cbd5e1" },
+    onChange: (e: any) => {
+      const v: string = e.target.value;
+      if (!v) return;
+      const [y, m, d] = v.split("-").map(Number);
+      props.onChange?.({ type: "set" }, new Date(y, m - 1, d));
+    },
+  });
+};
 
 const COLORS = {
   primary: "#1E3A8A",

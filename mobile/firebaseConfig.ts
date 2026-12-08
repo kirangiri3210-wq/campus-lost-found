@@ -1,5 +1,6 @@
 import { initializeApp, getApps } from "firebase/app";
-import { initializeAuth, getAuth, getReactNativePersistence, type Auth } from "firebase/auth";
+import { initializeAuth, getAuth, getReactNativePersistence, browserLocalPersistence, type Auth } from "firebase/auth";
+import { Platform } from "react-native";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -18,7 +19,8 @@ const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 let auth: Auth;
 try {
   auth = initializeAuth(app, {
-    persistence: getReactNativePersistence(AsyncStorage),
+    // Web uses the browser's storage; iOS/Android keep the session in AsyncStorage.
+    persistence: Platform.OS === "web" ? browserLocalPersistence : getReactNativePersistence(AsyncStorage),
   });
 } catch (error: unknown) {
   const code = typeof error === "object" && error && "code" in error ? (error as { code?: string }).code : undefined;
